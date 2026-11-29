@@ -372,6 +372,9 @@ VISOR.modulo = {
     const dS = NV.dS, FS = Object.assign({}, FM); for (const k of ['zBaja', 'vz0', 'vz1', 'cen0', 'cen1', 'puertaH', 'vaZ0', 'vaZ1', 'logoZc']) FS[k] = FM[k] + dS; FS.logoZc = NV.piso + 5.125;   // ajuste c: logo recentrado entre el portal (N+3.05) y la cenefa del volumen central (N+7.20);    // cotas z del salón, ya movidas con su NPT
     const zG = (x, y) => zRas(x, y) - .03;        // base de lo que va sobre el estacionamiento (inclinado) o la gravilla: sigue la rasante en el punto
     const MB = new Proxy({}, { get:(o, k) => B(M[k]) });   // materiales recortables
+    /* limpieza de fachada: B() deja los materiales a doble cara (para ver el interior al cortar). En un volumen cerrado la cara trasera del vecino asoma en cada arista, sin cortar el depth-test, y se ve con la normal invertida y bien iluminada:
+       eran las "líneas finas y claras" en juntas y esquinas. Los muros, pretiles y losas de la fachada norte van con SOL(): mismo material recortable pero a una sola cara. */
+    const SOL_ = new Map(), SOL = m => { if (!m || m.transparent) return m; let c = SOL_.get(m); if (!c){ c = m.clone(); c.clippingPlanes = m.clippingPlanes; c.side = THREE.FrontSide; SOL_.set(m, c); } return c; }, SOLS = a => a.map(SOL);
     const bardaNorte = Math.max(C.salon[3], C.gimnasio[3]) - 0.075;
     const zPl = y => zRas(FM.x_plancha, y);       // plancha única de canchas y pádel (rasante de la zona "canchas")
     const pluvial = GEO.pluvial || { lineas:[], registros:[] };
@@ -492,20 +495,25 @@ VISOR.modulo = {
   tag('barda', 'grow');
 
   /* ---- muros (A-MURO, A-MURO-CONTENEDOR, A-MURO-INT, A-BARDA) ---- */
-  const arena = B(std('#EAE3D3', .9, { bumpMap:rep(TEX.concB, 2), bumpScale:.3 }));
+  const arena = SOL(B(std('#EAE3D3', .9, { bumpMap:rep(TEX.concB, 2), bumpScale:.3 })));
   const SPEC = {
     barda:   { z0:0, z1:NV.barda, mats:[M.cap, M.block, M.block] },
     salon:   { z0:0, z1:NV.salonMuro, mats:[MB.cap, MB.aplanadoExt, MB.aplanado] },
     salon_n: { z0:0, z1:FS.vz0, mats:[MB.cap, MB.aplanadoExt, MB.aplanado] },
     banos_m: { z0:0, z1:NV.mezz - .2, mats:[MB.cap, MB.aplanadoExt, MB.aplanado] },
     banos_h: { z0:0, z1:NV.mezz - .2, mats:[MB.cap, MB.aplanadoExt, MB.aplanado] },
-    acceso:  { z0:0, z1:NV.acceso, mats:[MB.cap, arena, MB.aplanado] },
+    acceso:  { z0:0, z1:NV.acceso, mats:SOLS([MB.cap, arena, MB.aplanado]) },
     gimnasio:{ z0:NV.contBase, z1:NV.terraza - .14, mats:[MB.contCap, MB.cont, MB.contInt] },
     snacks:  { z0:NV.contBase, z1:NV.terraza - .14, mats:[MB.contCap, MB.cont, MB.contInt] },
     tr:      { z0:0, z1:1.5, mats:[M.cap, M.conc, M.conc] },
   };
-  for (const w of G.muros){
-    const [k, int] = w.cuerpo.split(':'); if (k === 'barda' && w.p.length === 4 && !(Math.min(...w.p.map(q => q[1])) > 6.6)) continue;   // la barda se dibuja arriba
+  for (let w of G.muros){
+    const [k, int] = w.cuerpo.split(':');
+    if (k === 'acceso'){   // limpieza fachada norte: el frente del acceso (y 10.056-10.206) es un solo paño continuo (abajo); aquí quedan solo los muros laterales
+      if (w.p.every(q => q[1] > 10.0)) continue;
+      const xs = w.p.map(q => q[0]);   // los muros laterales se meten 1 mm bajo la cara del frente y 7 cm dentro de su espesor: sin caras coplanares ni rendija en la esquina; la muesca de 15 cm del DXF se cierra (esquina a paño con el pretil)
+      if (Math.min(...xs) < 49.7) w = Object.assign({}, w, { p: [[49.636, 6.451], [49.636, 10.126], [50.085, 10.126], [50.085, 6.301], [49.785, 6.301], [49.785, 6.451]] });
+      else if (Math.max(...xs) > 56.1) w = Object.assign({}, w, { p: [[56.138, 10.126], [56.138, 6.451], [55.989, 6.451], [55.989, 10.126]] }); } if (k === 'barda' && w.p.length === 4 && !(Math.min(...w.p.map(q => q[1])) > 6.6)) continue;   // la barda se dibuja arriba
     const sp = SPEC[k] || SPEC.barda; const bb = k === 'salon_n' ? C.salon : C[k];
     let z0 = sp.z0, z1 = sp.z1, mats = sp.mats, side = sp.side || ((x, y, nx, ny) => inBB(x + nx * .2, y + ny * .2, bb, -.05) ? 2 : 1);
     if (k === 'barda' && Math.min(...w.p.map(q => q[1])) > 6.6){ const zb = Math.min(...w.p.map(q => zG(q[0], q[1]))), zt = Math.max(...w.p.map(q => zG(q[0], q[1]))); z0 = zb - .05; z1 = zt + 1.5; }   // murete del transformador
@@ -542,8 +550,30 @@ VISOR.modulo = {
      ===================================================================================================================================== */
   const V9 = G.v9 || { muros:[], postes:[] }, P0 = NV.piso;
   const zGt = P0 + 2.85, zGtB = P0 + 2.65, zTer = P0 + 2.85, zTerB = P0 + 2.65, zMz = NV.mezz, zMzB = zMz - .20, zTar = zMz + .20, zRB = NV.salonMuro - .15, zRT = NV.salonMuro;
-  const wM = [MB.cap, MB.aplanadoExt, MB.aplanado], iM = [MB.aplanado, MB.aplanado, MB.aplanado], wd = [MB.wood, MB.woodDark, MB.woodDark], blanco = MB.white, fr = { cast:false };
+  const wM = SOLS([MB.cap, MB.aplanadoExt, MB.aplanado]), iM = [MB.aplanado, MB.aplanado, MB.aplanado], wd = [MB.wood, MB.woodDark, MB.woodDark], blanco = MB.white, fr = { cast:false };
   const espejoM = B(std('#d9e2e6', .05, { metalness:.9 }));
+  /* ---- (28-nov, limpieza de la fachada norte) PAÑO CONTINUO: un muro = una sola malla con su contorno y sus huecos dibujados en elevación (x, z). La cara norte (y1) y la sur (y0) son cada una un solo plano,
+          los huecos llevan sus rebordes, y la UV es plana en metros (u = x, v = z), igual en todos los paños vecinos: la textura corre sin saltos y no hay juntas, rendijas ni caras coplanares repetidas. ---- */
+  const panoY = (parent, y0, y1, outline, holes, mats, opt = {}) => {
+    const ar = r => r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
+    const O = ar(outline) < 0 ? [...outline].reverse() : outline, H = (holes || []).map(h => ar(h) > 0 ? [...h].reverse() : h);
+    const all = [...O, ...H.flat()], tris = THREE.ShapeUtils.triangulateShape(O.map(p => new THREE.Vector2(p[0], p[1])), H.map(h => h.map(p => new THREE.Vector2(p[0], p[1]))));
+    const pos = [], nor = [], uv = [], gi = [[], [], []]; let n = 0;
+    const vert = (x, y, z, nx, ny, nz, u, v) => { const p = V(x, y, z); pos.push(p.x, p.y, p.z); nor.push(nx, nz, -ny); uv.push(u, v); return n++; };
+    const tri = (g, a, b, c, w) => { const A = a * 3, Bp = b * 3, C = c * 3, ux = pos[Bp] - pos[A], uy = pos[Bp + 1] - pos[A + 1], uz = pos[Bp + 2] - pos[A + 2], vx = pos[C] - pos[A], vy = pos[C + 1] - pos[A + 1], vz = pos[C + 2] - pos[A + 2];
+      const d = (uy * vz - uz * vy) * w[0] + (uz * vx - ux * vz) * w[1] + (ux * vy - uy * vx) * w[2]; if (d < 0) g.push(a, c, b); else g.push(a, b, c); };
+    const sur = all.map(p => vert(p[0], y0, p[1], 0, -1, 0, p[0], p[1])), nor_ = all.map(p => vert(p[0], y1, p[1], 0, 1, 0, p[0], p[1]));
+    for (const [a, b, c] of tris){ tri(gi[1], sur[a], sur[b], sur[c], [0, 0, 1]); tri(gi[1], nor_[a], nor_[b], nor_[c], [0, 0, -1]); }
+    for (const ring of [O, ...H]){ let u = 0;
+      for (let i = 0; i < ring.length; i++){ const p = ring[i], q = ring[(i + 1) % ring.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < 1e-6) continue;
+        const nx = (q[1] - p[1]) / L, nz = -(q[0] - p[0]) / L, g = nz > .7 ? 0 : 1;
+        const a = vert(p[0], y0, p[1], nx, 0, nz, u, p[1]), b = vert(q[0], y0, q[1], nx, 0, nz, u + L, q[1]), c = vert(q[0], y1, q[1], nx, 0, nz, u + L, q[1]), d = vert(p[0], y1, p[1], nx, 0, nz, u, p[1]);
+        const w = [nx, nz, 0];   // normal en mundo: x = nx, y = nz (arriba), z = 0
+        tri(gi[g], a, b, c, w); tri(gi[g], a, c, d, w); u += L; } }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    const idx = []; let start = 0; gi.forEach((arr, k) => { if (arr.length){ geo.addGroup(start, arr.length, k); idx.push(...arr); start += arr.length; } }); geo.setIndex(idx);
+    const m = Array.isArray(mats) ? [mats[0], mats[1] ?? mats[0], mats[2] ?? mats[1] ?? mats[0]] : [mats, mats, mats];
+    const mesh = new THREE.Mesh(geo, m); mesh.castShadow = opt.cast ?? true; mesh.receiveShadow = true; parent.add(mesh); return mesh; };
   /* ---- pisos ---- */
   box(root, S[0] + .01, .63, S[2] - .01, S[3] - .15, 0, P0, [MB.pulido, MB.conc, MB.conc], fr);                       // salón
   box(root, ...ins(C.banos_h), 0, P0 + .004, [MB.tile, MB.conc, MB.conc], fr);                                           // Hombres
@@ -564,8 +594,9 @@ VISOR.modulo = {
 
   /* ---- muros del DXF final (A-SOMBREADO-MURO + A-MURO-INT) con la altura de su zona ---- */
   const zonaZ = { gim:[0, zGtB, wM], salon:[0, zRB, wM], jamba:[0, zRB, wM], banos:[0, zMzB, wM], col_mz:[P0, zMzB, [MB.steel, MB.steel, MB.steel]], ala:[0, zTerB, wM] };
-  for (const m of V9.muros){ const [x0, y0, x1, y1] = m.b; if (m.z === 'acceso') continue;
-    if (m.z === 'salon' && y0 > 6.30 && y1 < 6.46 && [[46.042, 49.385], [56.389, 59.732]].some(w => Math.abs(x0 - w[0]) < .01 && Math.abs(x1 - w[1]) < .01)) continue;   // v10 fachada D: los tramos de las alas se rehacen con las 4 ranuras
+  for (const m of V9.muros){ let [x0, y0, x1, y1] = m.b; if (m.z === 'acceso') continue;
+    if (y0 > 6.30 && y1 < 6.46 && ['gim', 'salon', 'jamba', 'ala'].includes(m.z)) continue;   // limpieza fachada norte: las tiras de muro de y 6.301-6.451 (gimnasio, alas del salón con sus 4 ranuras, jambas y ala oriente) se rehacen como paños continuos (abajo)
+    if (y1 > 6.45 && y1 < 6.46 && y0 < 6.2 && x1 - x0 < .2) y1 = 6.301;                         // los muros de testero (gimnasio/salón/salón oriente) terminan en la cara sur del paño norte: la cara norte es una sola
     let [z0, z1, mats] = zonaZ[m.z] || [P0, P0 + 2.10, iM];
     if (m.z === 'salon_e'){                                                                                              // muro oriente del salón: puerta de 1.00 del mezzanine a la terraza oriente (y 1.60–2.60)
       if (y1 < 4){ box(root, x0, y0, x1, y1, 0, zMz, wM); box(root, x0, y0, x1, 1.60, zMz, zRB, wM); box(root, x0, 2.60, x1, y1, zMz, zRB, wM); box(root, x0, 1.60, x1, 2.60, zMz + 2.10, zRB, wM); }
@@ -574,6 +605,18 @@ VISOR.modulo = {
     if (m.z === 'int' || m.z === 'mampara'){ z0 = P0; mats = iM; z1 = (x0 > 60.1 && m.z === 'int') ? zTerB : P0 + 2.10; }   // tabiques: en el ala oriente (0.10) hasta la losa; mamparas a 2.10
     box(root, x0, y0, x1, y1, z0, z1, mats);
     tag(m.z === 'int' || m.z === 'mampara' ? 'interiores' : 'mamposteria', 'grow'); }
+  const RAN = [[46.79, 47.49, 2.65, 5.80], [48.09, 48.79, 2.65, 5.80], [56.99, 57.69, 2.65, 5.80], [58.29, 58.99, 2.65, 5.80]];   // x0, x1, N inferior, N superior (ajuste b: las 4 al mismo nivel, N+2.65 a 5.80)
+  /* ---- (28-nov) FACHADA NORTE DEL SALÓN (y 6.301-6.451) como DOS paños continuos: poniente = gimnasio (x 32.429-45.592, hasta N+2.65) + ala poniente del salón (45.592-49.785, hasta el lecho bajo N+5.80) y
+          oriente = ala oriente del salón (55.989-60.182) + ala oriente (60.182-73.345, hasta N+2.65). Las 4 ranuras de vidrio son escotaduras abiertas hacia la losa (RAN llega a N+5.80). Cada paño es una sola malla:
+          sin juntas verticales entre machones, sin rendijas y con la cara exterior en un solo plano y una sola UV. ---- */
+  { const ranW = RAN.filter(r => r[1] < 52), ranE = RAN.filter(r => r[0] > 52), top = (pts, [x0, x1, z0, z1]) => { const zb = P0 + z0; if (P0 + z1 >= zRB - .005) pts.push([x1, zRB], [x1, zb], [x0, zb], [x0, zRB]); return pts; };
+    const huecos = r => (P0 + r[3] < zRB - .005) ? [[r[0], P0 + r[2]], [r[1], P0 + r[2]], [r[1], P0 + r[3]], [r[0], P0 + r[3]]] : null;
+    const yN0 = 6.301, yN1 = 6.451, XA0 = 49.785, XA1 = 2 * FM.ejeX - 49.785;               // XA0 / XA1: arranque de las paredes del acceso
+    let W = [[32.429, 0], [XA0, 0], [XA0, zRB]]; for (const r of [...ranW].sort((a, b) => b[0] - a[0])) top(W, r); W.push([45.592, zRB], [45.592, zGtB], [32.429, zGtB]);
+    panoY(root, yN0, yN1, W, ranW.map(huecos).filter(Boolean), wM);
+    let E = [[XA1, 0], [73.345, 0], [73.345, zTerB], [60.182, zTerB], [60.182, zRB]]; for (const r of [...ranE].sort((a, b) => b[0] - a[0])) top(E, r); E.push([XA1, zRB]);
+    panoY(root, yN0, yN1, E, ranE.map(huecos).filter(Boolean), wM);
+    tag('mamposteria', 'grow'); }
   // columnas de la fachada sur del salón sin sombreado de muro (A-ESTRUCTURA 49.202, y 0.621): al lecho bajo del mezzanine
   for (const b of V9.postes){ if (b[1] < 0) continue; const cx = (b[0] + b[2]) / 2;
     if (V9.muros.some(m => inBB(cx, (b[1] + b[3]) / 2, m.b, .01))) continue;
@@ -755,26 +798,27 @@ VISOR.modulo = {
   }
   tag('interiores', 'pop');
   // azotea del salón: losa con lecho bajo a N+5.80 sobre salón, mezzanine y terraza hasta la línea de postes; pretil
-  box(roofs, S[0] + .01, S[1] + .01, S[2] - .01, S[3] - .01, zRB, zRT - .002, [MB.cap, MB.aplanadoExt, MB.aplanado]);
-  ring([S[0], S[1], S[2], S[3]], .15, zRT, zRT + .5, [MB.cap, MB.aplanadoExt, MB.aplanadoExt], 'swe', roofs);
+  box(roofs, S[0] + .01, S[1] + .01, S[2] - .01, S[3] - .01, zRB, zRT - .002, SOLS([MB.cap, MB.aplanadoExt, MB.aplanado]));
+  ring([S[0], S[1], S[2], S[3]], .15, zRT, zRT + .5, SOLS([MB.cap, MB.aplanadoExt, MB.aplanadoExt]), 'swe', roofs);
   tag('cubiertas', 'drop');
   /* ---- acceso cubierto en doble altura: muros laterales y frente de muro con puerta doble y una ventana alta a cada lado ---- */
   const PRE_A = 1.75, EXT_S = 3.5, YV0 = S[3] - EXT_S;   // ajuste c: pretil del volumen central N+5.95 a N+7.70 (alas N+6.45); el volumen penetra EXT_S = 3.5 m al sur sobre el salón (hasta y = YV0)
-  const A = C.acceso, gl = MB.glass, stl = MB.steel, ext = [MB.cap, MB.aplanadoExt, MB.aplanadoExt], extA = [MB.cap, arena, arena];
-  const zoc = B(std('#2E5E45', .85));
+  const A = C.acceso, gl = MB.glass, stl = MB.steel, ext = SOLS([MB.cap, MB.aplanadoExt, MB.aplanadoExt]), extA = SOLS([MB.cap, arena, arena]);
+  const zoc = SOL(B(std('#2E5E45', .85)));
   { const [P0, P1] = FM.puerta, yf0 = A[3] - .15, yf1 = A[3], yg = A[3] - .075, e = .005;
-    box(roofs, A[0] + .01, S[3] - .03, A[2] - .01, A[3] - .01, NV.salonMuro - .15, NV.salonMuro - .002, [MB.cap, MB.aplanadoExt, MB.aplanado]);
+    box(roofs, A[0] + .06, S[3] - .03, A[2] - .06, A[3] - .06, NV.salonMuro - .15, NV.salonMuro - .002, SOLS([MB.cap, MB.aplanadoExt, MB.aplanado]));   // limpieza: la losa del acceso se mete 6 cm (antes 1 cm) dentro del espesor de los muros: su canto, a 1 cm de la cara vista, asomaba como una línea punteada a N+5.80 y N+5.95
     // pretil: norte del salón a los lados del acceso y perímetro del acceso
     box(roofs, S[0] + e, S[3] - .15, A[0] + .15, S[3] - e, NV.salonMuro, NV.salonMuro + .5, ext); box(roofs, A[2] - .15, S[3] - .15, S[2] - e, S[3] - e, NV.salonMuro, NV.salonMuro + .5, ext);
-    box(roofs, A[0], YV0, A[0] + .15, A[3], NV.salonMuro, NV.salonMuro + PRE_A, extA); box(roofs, A[2] - .15, YV0, A[2], A[3], NV.salonMuro, NV.salonMuro + PRE_A, extA);   // fachada D: pretil del volumen central a N+7.70, alargado al sur sobre el salón
-    box(roofs, A[0] + .15, YV0, A[2] - .15, YV0 + .15, NV.salonMuro, NV.salonMuro + PRE_A, extA);   // cierre sur del volumen (sobre el salón)
-    box(roofs, A[0] + .15, A[3] - .15, A[2] - .15, A[3], NV.salonMuro, NV.salonMuro + PRE_A, extA);
+    // fachada D: pretil del volumen central a N+7.70, alargado al sur sobre el salón. Limpieza: UN solo anillo (perímetro continuo, sin los cuatro cajones que se tocaban en las esquinas)
+    prism(roofs, rect(A[0] - .0007, YV0 - .0007, A[2] + .0007, A[3] + .0007), [rect(A[0] + .15, YV0 + .15, A[2] - .15, A[3] - .15)], NV.salonMuro - .03, NV.salonMuro + PRE_A, extA);   // arranca 3 cm dentro del muro (mismo material): la unión muro-pretil no deja rendija ni línea
     tag('cubiertas', 'drop');
     // macizos del frente: sobre la puerta, y bajo y sobre las ventanas altas (los muros del DXF dejan los vanos completos)
-    box(root, P0, yf0, P1, yf1, FS.puertaH, NV.salonMuro, extA);
-    for (const [a, b] of FM.accVentanas){ box(root, a, yf0, b, yf1, 0, FS.vaZ0, extA); box(root, a, yf0, b, yf1, FS.vaZ1, NV.salonMuro, extA); }
+    // frente del acceso (y 10.056-10.206, x 49.785-55.989, hasta N+5.95): UN solo paño con el vano de la puerta (abierto al piso) y los dos vanos de ventana como huecos; sustituye a las piezas del DXF y a los macizos sueltos
+    { const xa = A[0], xb = A[2], zt = NV.salonMuro, zp = FS.puertaH;
+      panoY(root, yf0, yf1, [[xa, 0], [P0, 0], [P0, zp], [P1, zp], [P1, 0], [xb, 0], [xb, zt], [xa, zt]], FM.accVentanas.map(([a, b]) => [[a, FS.vaZ0], [b, FS.vaZ0], [b, FS.vaZ1], [a, FS.vaZ1]]), extA); }
     // zócalo verde exterior del acceso
-    box(root, A[0], A[3], P0, A[3] + .012, 0, NV.piso + .25, zoc, { cast:false }); box(root, P1, A[3], A[2], A[3] + .012, 0, NV.piso + .25, zoc, { cast:false });
+    { const px0 = FM.ejeX - 2.85, px1 = FM.ejeX + 2.85;   // limpieza: el zócalo verde solo queda fuera del portal; dentro lo da el panel verde del portal (antes dos planos verdes a 2 mm = parpadeo en la línea)
+      box(root, A[0], A[3], px0, A[3] + .012, 0, NV.piso + .25, zoc, { cast:false }); box(root, px1, A[3], A[2], A[3] + .012, 0, NV.piso + .25, zoc, { cast:false }); }
     box(root, A[0] - .012, S[3], A[0], A[3] + .012, 0, NV.piso + .25, zoc, { cast:false }); box(root, A[2], S[3], A[2] + .012, A[3] + .012, 0, NV.piso + .25, zoc, { cast:false });
     // (rev 6) el zócalo sigue por la fachada norte del gimnasio y por la barda de la calle a ambos lados
     box(root, 32.429, 6.451, 45.592, 6.463, 0, NV.piso + .25, zoc, { cast:false }); box(root, 60.182, 6.451, 73.345, 6.463, 0, NV.piso + .25, zoc, { cast:false });   // gimnasio y ala oriente
@@ -795,19 +839,9 @@ VISOR.modulo = {
   /* ---- fachada norte del salón, diseño D (27-11-2026): en cada ala (x 46.042–49.385 y 56.389–59.732) muro macizo con 4 ranuras verticales de vidrio fijo,
           simétricas respecto al eje del acceso (x 52.887); niveles desde N±0.00. Sin antepecho ni panel ciego: un solo paño de vidrio claro.
           Cada ranura lleva una cejilla marino perimetral de aluminio (cara 0.10, sale 0.15). Las 4 van de N+2.65 (sobre el exhibidor de la pro shop, 2.53) a N+5.80, alineadas arriba y abajo. ---- */
-  const marinoM = B(std('#1F3F6B', .45, { metalness:.35 }));
-  const RAN = [[46.79, 47.49, 2.65, 5.80], [48.09, 48.79, 2.65, 5.80], [56.99, 57.69, 2.65, 5.80], [58.29, 58.99, 2.65, 5.80]];   // x0, x1, N inferior, N superior (ajuste b: las 4 al mismo nivel, N+2.65 a 5.80)
+  const marinoM = SOL(B(std('#1F3F6B', .45, { metalness:.35 })));
   const CEJ = .10, SAL = .15;
-  for (const [a, b] of [[46.042, 49.385], [56.389, 59.732]]){
-    const y0 = 6.301, y1 = 6.451, rs = RAN.filter(r => r[0] >= a - .01 && r[1] <= b + .01);
-    let xc = a;
-    for (const [x0, x1, z0, z1] of rs){
-      if (x0 > xc + .001) box(root, xc, y0, x0, y1, 0, zRB, wM);
-      box(root, x0, y0, x1, y1, 0, P0 + z0, wM); if (P0 + z1 < zRB - .005) box(root, x0, y0, x1, y1, P0 + z1, zRB, wM);
-      xc = x1;
-    }
-    if (b > xc + .001) box(root, xc, y0, b, y1, 0, zRB, wM);
-  }
+  // (los paños de muro de las alas con sus 4 ranuras se construyen arriba, como paños continuos: panoY)
   tag('mamposteria', 'grow');
   for (const [x0, x1, z0, z1] of RAN){
     const yg = 6.376, y1 = 6.451, za = P0 + z0, zb = P0 + z1;
@@ -836,7 +870,7 @@ VISOR.modulo = {
   for (const j of JARD) j.zt = Math.min(zG(j.x0, 6.451), zG(j.x1, 6.451), zG(j.x0, 6.801), zG(j.x1, 6.801)) + .70;   // z del remate
   const PLANTAS = [];
   const zJard = x => JARD.find(j => x >= j.x0 && x <= j.x1).zt;
-  { const yj0 = 6.451, yj1 = 6.801, T = .10, o = .03, cap = B(std('#f1ece1', .85)), zocJ = B(std('#2b302d', .9)), side = [MB.aplanadoExt, MB.aplanadoExt, MB.aplanadoExt],
+  { const yj0 = 6.451, yj1 = 6.801, T = .10, o = .03, cap = SOL(B(std('#f1ece1', .85))), zocJ = SOL(B(std('#2b302d', .9))), side = SOLS([MB.aplanadoExt, MB.aplanadoExt, MB.aplanadoExt]),
       Yv = new THREE.Vector3(0, 1, 0);
     /* ---- (28-nov, ajuste d) plantas altas: macizo de pasto alto (Muhlenbergia / carrizo) en 3 hileras a N+1.60-2.00, con 2 elementos verticales por jardinera (palma de tallo alto y sansevieria
             grande), todo en UNA malla instanciada por jardinera (material único con color por instancia: variación de verdes). Escotadura de ±0.40 frente a cada bañador; tope N+2.30 (las ranuras arrancan en N+2.65). ---- */
@@ -882,7 +916,7 @@ VISOR.modulo = {
       box(root, bx0, yj0, bx1, by1, zg - .05, zg + .10, zocJ);                                                                                       // zoclo oscuro
       box(root, bx0 + .01, yj0, bx1 - .01, by1 - .01, zg + .10, zs, side);                                                                           // cuerpo (lleno hasta la tierra)
       box(root, wx0, yj0, wx1, by1 - .01, zs, zt - .06, side); box(root, bx0, by1 - T, bx1, by1 - .01, zs, zt - .06, side);                         // bordes de 0.10
-      box(root, w ? x0 : wx0, yj0, w ? wx1 : x1, yj1, zt - .06, zt, [cap, cap, cap]); box(root, x0, yj1 - T - o, x1, yj1, zt - .06, zt, [cap, cap, cap]);   // remate: +0.03 al frente y al extremo libre
+      box(root, w ? x0 : wx0, yj0, w ? wx1 : x1, yj1, zt - .06, zt, [cap, cap, cap]); box(root, w ? wx1 : x0, yj1 - T - o, w ? x1 : wx0, yj1, zt - .06, zt, [cap, cap, cap]);   // limpieza: las dos piezas del remate ya no se solapan (antes sus caras superior y frontal eran coplanares y parpadeaban)   // remate: +0.03 al frente y al extremo libre
       box(root, w ? wx1 : bx0, yj0, w ? bx1 : wx0, by1 - T, zs - .01, zs, [MB.soilDark, MB.soilDark, MB.soilDark], fr);
       { const inst = mkMasa(j, zg, zs), tr = mkVert(j, zg, zs, inst); const im = volcar(inst, zs, tr, zg); PLANTAS.push(im); }
     }
@@ -894,9 +928,9 @@ VISOR.modulo = {
   { const warm = new THREE.MeshStandardMaterial({ color:0x3a3126, emissive:0xffb46b, emissiveIntensity:0, roughness:.4, metalness:.3 }); emis.push(warm);
     const tc = document.createElement('canvas'); tc.width = 64; tc.height = 128; { const cx = tc.getContext('2d'), im = cx.createImageData(64, 128);
       for (let j = 0; j < 128; j++) for (let i = 0; i < 64; i++){ const v = 1 - j / 127, u = (i / 63) * 2 - 1, w = .10 + .90 * Math.pow(v, .85);       // v: 0 al pie, 1 arriba; el abanico se abre hacia arriba
-        const a = Math.exp(-Math.pow(u / w, 2) * 2.4) * Math.pow(1 - v, 1.0) * (.25 / (.25 + w * .6) + .35), k = (j * 64 + i) * 4; im.data[k] = 255; im.data[k + 1] = 190; im.data[k + 2] = 118; im.data[k + 3] = Math.min(255, 255 * a); }
+        const bd = Math.min(1, (1 - Math.abs(u)) / .16), a = Math.exp(-Math.pow(u / w, 2) * 2.4) * Math.pow(1 - v, 1.0) * (.25 / (.25 + w * .6) + .35) * bd * bd * (3 - 2 * bd), k = (j * 64 + i) * 4; im.data[k] = 255; im.data[k + 1] = 190; im.data[k + 2] = 118; im.data[k + 3] = Math.min(255, 255 * a); }
       cx.putImageData(im, 0, 0); }
-    const fanM = new THREE.MeshBasicMaterial({ map:canvasTex(tc), transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide, fog:false }), fans = [];
+    const fanM = new THREE.MeshBasicMaterial({ map:canvasTex(tc), transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide, fog:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-4 }), fans = [];
     nightFns.push(n => { fans.forEach(f => f.visible = n > .5); fanM.opacity = n; });
     const bañador = (x, y, z, cara, w, h, tgt, I = 16) => {          // cara: 'n' (muro al sur del bañador, abanico mirando al norte), 'e' o 'o' (jamba al poniente/oriente)
       cyl(root, x, y, z - .02, z + .012, .075, .075, warm, 20); cyl(root, x, y, z - .02, z + .003, .095, .095, MB.steel, 20);
@@ -916,13 +950,13 @@ VISOR.modulo = {
   { const YW = S[3], ARB_X = [34.63, 39.01, 43.39, 62.38, 66.76, 71.15], REAL = [0, 2, 3, 5];
     const lensM = new THREE.MeshStandardMaterial({ color:0x3a3126, emissive:0xffb46b, emissiveIntensity:0, roughness:.4 }); emis.push(lensM);
     const cv = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const cx = c.getContext('2d'), im = cx.createImageData(w, h);
-      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++){ const a = fn(i / (w - 1), j / (h - 1)), k = (j * w + i) * 4; im.data[k] = 255; im.data[k + 1] = 186; im.data[k + 2] = 112; im.data[k + 3] = Math.max(0, Math.min(255, 255 * a)); }
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++){ const uu = i / (w - 1), bd = Math.min(1, Math.min(uu, 1 - uu) / .08), a = fn(uu, j / (h - 1)) * bd * bd * (3 - 2 * bd), k = (j * w + i) * 4; im.data[k] = 255; im.data[k + 1] = 186; im.data[k + 2] = 112; im.data[k + 3] = Math.max(0, Math.min(255, 255 * a)); }
       cx.putImageData(im, 0, 0); return canvasTex(c); };
     // abanico hacia abajo sobre el muro: u en [0,1], t = 0 en la luminaria y 1 en el piso
     const fanT = cv(64, 128, (u, t) => { const w = .16 + .84 * Math.pow(t, .8), x = (u * 2 - 1) / w; return Math.exp(-x * x * 2.4) * Math.pow(1 - t, 1.15) * (.25 / (.25 + w * .5) + .30); });
     // charco en el piso: u a lo ancho, v = distancia al muro (0 pegado al muro, 1 a 3.0 m)
     const poolT = cv(128, 96, (u, jv) => { const v = 1 - jv, dx = (u - .5) / .5, dy = v / .85; return Math.exp(-(dx * dx + dy * dy) * 2.6) * .85; });
-    const fanM = new THREE.MeshBasicMaterial({ map:fanT, transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide, fog:false });
+    const fanM = new THREE.MeshBasicMaterial({ map:fanT, transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide, fog:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-4 });
     const poolM = new THREE.MeshBasicMaterial({ map:poolT, transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending, fog:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-4 });
     const glow = [];
     ARB_X.forEach((x, i) => {
@@ -941,11 +975,12 @@ VISOR.modulo = {
   }
   /* ---- pintura: cenefa de franjas en el pretil (N+5.95 a N+6.45) en los 4 lados y logo sobre la puerta del acceso. La fachada baja ya no se pinta:
           las alas del frente norte son ventanales en el plano final. ---- */
-  { const cen = B(std('#2F62A0', .7));
+  { const cen = B(std('#2F62A0', .7, { polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2 }));
     const c0 = zRT, c1 = zRT + .5, o = .007, cq = (a, b, k0 = c0, k1 = c1) => quadUV(root, a, b, k0, k1, cen, 0, Math.hypot(b[0] - a[0], b[1] - a[1]) / FM.cenTile), cA0 = zRT + PRE_A - .5, cA1 = zRT + PRE_A;   // el volumen central lleva la cenefa en N+7.20-7.70
-    cq([S[2], S[3] + o], [A[2], S[3] + o]); cq([A[0], S[3] + o], [S[0], S[3] + o]);
-    cq([A[2] + o, YV0], [A[2] + o, A[3]], cA0, cA1); cq([A[2], A[3] + o], [A[0], A[3] + o], cA0, cA1); cq([A[0] - o, A[3]], [A[0] - o, YV0], cA0, cA1); cq([A[0], YV0 - o], [A[2], YV0 - o], cA0, cA1);
-    cq([S[0] - o, S[3]], [S[0] - o, S[1]]); cq([S[0], S[1] - o], [S[2], S[1] - o]); cq([S[2] + o, S[1]], [S[2] + o, S[3]]);
+    // limpieza: las cintas de la cenefa se prolongan o (7 mm) en cada extremo para sellar las esquinas (antes quedaba una ranura de 7 mm con el pretil a la vista = línea vertical en cada esquina) y ninguna atraviesa a la vecina
+    cq([S[2] + o, S[3] + o], [A[2] + o, S[3] + o]); cq([A[0] - o, S[3] + o], [S[0] - o, S[3] + o]);
+    cq([A[2] + o, YV0 - o], [A[2] + o, A[3] + o], cA0, cA1); cq([A[2] + o, A[3] + o], [A[0] - o, A[3] + o], cA0, cA1); cq([A[0] - o, A[3] + o], [A[0] - o, YV0 - o], cA0, cA1); cq([A[0] - o, YV0 - o], [A[2] + o, YV0 - o], cA0, cA1);
+    cq([S[0] - o, S[3] + o], [S[0] - o, S[1] - o]); cq([S[0] - o, S[1] - o], [S[2] + o, S[1] - o]); cq([S[2] + o, S[1] - o], [S[2] + o, S[3] + o]);
     { const t = tex('cenefa_tex', 2048, Math.round(2048 * (c1 - c0) / FM.cenTile), '#2F62A0'); t.wrapS = THREE.RepeatWrapping; cen.map = t; cen.color.set('#ffffff'); cen.needsUpdate = true; }
     /* ---- (28-nov, ajuste d) ANUNCIO LUMINOSO CORPÓREO en lugar del logo pintado (mismo centro, N+5.125, y mismo ancho, 3.10): disco-caja de luz de Ø1.44 x 0.09 separado 0.04 del muro, con la
             cara del logo y canto marino; letras "MAZATLÁN" extruidas 0.06 (Shape armada con los contornos de la fuente del logo, sin cargar nada de internet); "CLUB DE TENIS" en letras delgadas (0.02) con sus
@@ -973,13 +1008,17 @@ VISOR.modulo = {
         const cara = new THREE.Mesh(new THREE.CircleGeometry(rd, 56), faceM); cara.rotation.y = Math.PI; cara.position.z = -(dep / 2 + .002); g.add(cara);
         nightFns.push(n => { faceM.emissiveIntensity = .62 * n; }); }
       // halo LED: contorno de las letras (y un aro suave tras el disco) desenfocado, aditivo, sobre el muro
-      { const W = 1024, H = Math.round(W * AN.vbH / AN.vbW), c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), k = W / AN.vbW; x.scale(k, k);
+      { const PD = 200, W = Math.round((AN.vbW + 2 * PD) * 1.024), H = Math.round((AN.vbH + 2 * PD) * 1.024), c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), k = W / (AN.vbW + 2 * PD);   // limpieza: el lienzo del halo llevaba el borde pegado a las letras y al aro del disco: el resplandor se cortaba en seco (líneas verticales a los lados del logo y una horizontal arriba). Ahora lleva 200 u de margen y se desvanece a 0 antes del borde
+        x.translate(PD * k, PD * k); x.scale(k, k);
         x.fillStyle = 'rgb(255,186,108)';
         x.filter = 'blur(' + (26 / k).toFixed(1) + 'px)'; x.globalAlpha = 1; x.fill(new Path2D(AN.nombre.d)); x.fill(new Path2D(AN.nombre.d)); x.globalAlpha = .8; x.fill(new Path2D(AN.nombre.d));
         x.filter = 'blur(' + (14 / k).toFixed(1) + 'px)'; x.globalAlpha = 1; x.fill(new Path2D(AN.club.d)); x.fill(new Path2D(AN.club.d));
         x.filter = 'blur(' + (46 / k).toFixed(1) + 'px)'; x.globalAlpha = .5; x.beginPath(); x.arc(AN.disco.cx, AN.disco.cy, AN.disco.r + 6, 0, 6.2832); x.fill();
-        const haloM = new THREE.MeshBasicMaterial({ map:canvasTex(c), transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending, fog:false, side:THREE.DoubleSide });
-        const halo = new THREE.Mesh(new THREE.PlaneGeometry(FM.logoW, FM.logoW * AN.vbH / AN.vbW), haloM); halo.position.copy(V(lx, yw + .012, zc)); halo.rotation.y = Math.PI; halo.renderOrder = 7; halo.visible = false; root.add(halo);
+        x.setTransform(1, 0, 0, 1, 0, 0); x.filter = 'none'; x.globalAlpha = 1; x.globalCompositeOperation = 'destination-in';   // borde: degradado a alfa 0 en los cuatro lados
+        for (const [x0, y0, x1, y1] of [[0, 0, W, 0], [0, 0, 0, H]]){ const gr = x.createLinearGradient(x0, y0, x1, y1); [[0, 0], [.18, .55], [.34, 1], [.66, 1], [.82, .55], [1, 0]].forEach(([t, a]) => gr.addColorStop(t, 'rgba(0,0,0,' + a + ')')); x.fillStyle = gr; x.fillRect(0, 0, W, H); }
+        x.globalCompositeOperation = 'source-over';
+        const haloM = new THREE.MeshBasicMaterial({ map:canvasTex(c), transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending, fog:false, side:THREE.DoubleSide, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-4 });
+        const halo = new THREE.Mesh(new THREE.PlaneGeometry(FM.logoW * (AN.vbW + 2 * PD) / AN.vbW, FM.logoW * (AN.vbH + 2 * PD) / AN.vbW), haloM); halo.position.copy(V(lx, yw + .012, zc)); halo.rotation.y = Math.PI; halo.renderOrder = 7; halo.visible = false; root.add(halo);
         nightFns.push(n => { halo.visible = n > .02; haloM.opacity = 1.0 * n; marino.emissiveIntensity = .38 * n; azul.emissiveIntensity = .38 * n; }); }
     }
   }
