@@ -631,7 +631,7 @@ VISOR.modulo = {
   /* ---- (28-nov) FACHADA NORTE DEL SALÓN (y 6.301-6.451) como DOS paños continuos: poniente = gimnasio (x 32.429-45.592, hasta N+2.65) + ala poniente del salón (45.592-49.785, hasta el lecho bajo N+5.80) y
           oriente = ala oriente del salón (55.989-60.182) + ala oriente (60.182-73.345, hasta N+2.65). Las 4 ranuras de vidrio son escotaduras abiertas hacia la losa (RAN llega a N+5.80). Cada paño es una sola malla:
           sin juntas verticales entre machones, sin rendijas y con la cara exterior en un solo plano y una sola UV. ---- */
-  { const ranW = RAN.filter(r => r[1] < 52), ranE = RAN.filter(r => r[0] > 52), top = (pts, [x0, x1, z0, z1]) => { const zb = P0 + z0; if (P0 + z1 >= zRB - .005) pts.push([x1, zRB], [x1, zb], [x0, zb], [x0, zRB]); return pts; };
+  { const OJO_X = [47.7135, 58.0605], ranW = [[OJO_X[0] - 1.22, OJO_X[0] + 1.22, 2.65, 5.80]], ranE = [[OJO_X[1] - 1.22, OJO_X[1] + 1.22, 2.65, 5.80]], top = (pts, [x0, x1, z0, z1]) => { const zb = P0 + z0; if (P0 + z1 >= zRB - .005) pts.push([x1, zRB], [x1, zb], [x0, zb], [x0, zRB]); return pts; };
     const huecos = r => (P0 + r[3] < zRB - .005) ? [[r[0], P0 + r[2]], [r[1], P0 + r[2]], [r[1], P0 + r[3]], [r[0], P0 + r[3]]] : null;
     const yN0 = 6.301, yN1 = 6.451, XA0 = 49.785, XA1 = 2 * FM.ejeX - 49.785;               // XA0 / XA1: arranque de las paredes del acceso
     let W = [[32.429, 0], [XA0, 0], [XA0, zRB]]; for (const r of [...ranW].sort((a, b) => b[0] - a[0])) top(W, r); W.push([45.592, zRB], [45.592, zGtB], [32.429, zGtB]);
@@ -871,16 +871,17 @@ VISOR.modulo = {
   const CEJ = .10, SAL = .15;
   // (los paños de muro de las alas con sus 4 ranuras se construyen arriba, como paños continuos: panoY)
   tag('mamposteria', 'grow');
-  const ranG = new THREE.Group(); ranG.name = 'f03_ranuras'; ranG.userData.noBatch = true; root.add(ranG);   // (10-12) opción de fachada: el botón alterna ranuras F-03 / ventana redonda
+  const ranG = new THREE.Group(); ranG.name = 'f03_ranuras'; ranG.userData.noBatch = true; root.add(ranG);
+  for (const [a, b] of [[47.7135 - 1.22, 46.79], [47.49, 48.09], [48.79, 47.7135 + 1.22], [58.0605 - 1.22, 56.99], [57.69, 58.29], [58.99, 58.0605 + 1.22]]) box(ranG, a, 6.301, b, 6.451, P0 + 2.65, zRB, wM);   // machones entre ranuras   // (10-12) opción de fachada: el botón alterna ranuras F-03 / ventana redonda
   for (const [x0, x1, z0, z1] of RAN){
     const yg = 6.376, y1 = 6.451, za = P0 + z0, zb = P0 + z1;
     quad(ranG, [x0, yg], [x1, yg], za, zb, gl);
     box(ranG, x0 - CEJ, y1 - .005, x0, y1 + SAL, za - CEJ, zb + CEJ, marinoM, fr); box(ranG, x1, y1 - .005, x1 + CEJ, y1 + SAL, za - CEJ, zb + CEJ, marinoM, fr);
     box(ranG, x0, y1 - .005, x1, y1 + SAL, za - CEJ, za, marinoM, fr); box(ranG, x0, y1 - .005, x1, y1 + SAL, zb, zb + CEJ, marinoM, fr);
   }
-  // opción: una ventana redonda por ala (Ø 2.00, centro N+4.20) con vinil de pelota de tenis y cejilla marino
+  // opción: una ventana redonda por ala (Ø 2.20, centro N+4.20) con vinil de pelota de tenis y cejilla marino
   { const g = new THREE.Group(); g.name = 'f03_ojo'; g.userData.noBatch = true; g.visible = false; root.add(g);
-    const o = V(0, 0, 0), R = 1.00, zc = P0 + 4.20, yO = 6.456, yI = 6.296, mW = Array.isArray(wM) ? wM[1] : wM, mC = Array.isArray(marinoM) ? marinoM[0] : marinoM;
+    const o = V(0, 0, 0), R = 1.10, zc = P0 + 4.20, yO = 6.456, yI = 6.296, mW = Array.isArray(wM) ? wM[1] : wM, mC = Array.isArray(marinoM) ? marinoM[0] : marinoM;
     const cv = document.createElement('canvas'); cv.width = cv.height = 512; const c2 = cv.getContext('2d');
     const gr = c2.createRadialGradient(190, 180, 30, 256, 256, 260); gr.addColorStop(0, '#eef766'); gr.addColorStop(1, '#b5cf27'); c2.fillStyle = gr; c2.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 5000; i++){ c2.fillStyle = `rgba(255,255,230,${Math.random() * .14})`; c2.fillRect(Math.random() * 512, Math.random() * 512, 2, 2); }
