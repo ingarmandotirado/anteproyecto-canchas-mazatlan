@@ -878,22 +878,22 @@ VISOR.modulo = {
     box(ranG, x0 - CEJ, y1 - .005, x0, y1 + SAL, za - CEJ, zb + CEJ, marinoM, fr); box(ranG, x1, y1 - .005, x1 + CEJ, y1 + SAL, za - CEJ, zb + CEJ, marinoM, fr);
     box(ranG, x0, y1 - .005, x1, y1 + SAL, za - CEJ, za, marinoM, fr); box(ranG, x0, y1 - .005, x1, y1 + SAL, zb, zb + CEJ, marinoM, fr);
   }
-  // opción: una ventana redonda por ala (Ø 3.00, la mayor que cabe entre N+2.70 y el pretil N+5.80) con vinil de pelota de tenis y cejilla marino
+  // opción: una ventana redonda por ala (Ø 2.00, centro N+4.20) con vinil de pelota de tenis y cejilla marino
   { const g = new THREE.Group(); g.name = 'f03_ojo'; g.userData.noBatch = true; g.visible = false; root.add(g);
-    const o = V(0, 0, 0), R = 1.50, zc = P0 + 4.20, yO = 6.456, yI = 6.296, mW = Array.isArray(wM) ? wM[0] : wM, mC = Array.isArray(marinoM) ? marinoM[0] : marinoM;
+    const o = V(0, 0, 0), R = 1.00, zc = P0 + 4.20, yO = 6.456, yI = 6.296, mW = Array.isArray(wM) ? wM[1] : wM, mC = Array.isArray(marinoM) ? marinoM[0] : marinoM;
     const cv = document.createElement('canvas'); cv.width = cv.height = 512; const c2 = cv.getContext('2d');
     const gr = c2.createRadialGradient(190, 180, 30, 256, 256, 260); gr.addColorStop(0, '#eef766'); gr.addColorStop(1, '#b5cf27'); c2.fillStyle = gr; c2.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 5000; i++){ c2.fillStyle = `rgba(255,255,230,${Math.random() * .14})`; c2.fillRect(Math.random() * 512, Math.random() * 512, 2, 2); }
     c2.strokeStyle = '#fbfbf0'; c2.lineWidth = 20; c2.lineCap = 'round';
     c2.beginPath(); c2.arc(-70, 256, 255, -1.1, 1.1); c2.stroke(); c2.beginPath(); c2.arc(582, 256, 255, Math.PI - 1.1, Math.PI + 1.1); c2.stroke();
     const tex = new THREE.CanvasTexture(cv); if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    const vin = new THREE.MeshStandardMaterial({ map: tex, roughness: .5, metalness: 0, transparent: true, opacity: .95, side: THREE.DoubleSide });
+    const vin = new THREE.MeshStandardMaterial({ map: tex, roughness: .2, metalness: 0, transparent: true, opacity: .42, depthWrite: false, side: THREE.DoubleSide });
     const ext = (shape, y1, d, m) => { const ge = new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: false, curveSegments: 72 }); const me = new THREE.Mesh(ge, m); me.position.z = o.z - y1; me.castShadow = me.receiveShadow = true; g.add(me); };
     for (const [xa, xb] of [[46.042, 49.385], [56.389, 59.732]]){ const xc = (xa + xb) / 2 + o.x;
       const sh = new THREE.Shape([new THREE.Vector2(xa + o.x, P0 + 2.60), new THREE.Vector2(xb + o.x, P0 + 2.60), new THREE.Vector2(xb + o.x, zRB), new THREE.Vector2(xa + o.x, zRB)]);
       const ho = new THREE.Path(); ho.absarc(xc, zc, R, 0, Math.PI * 2, true); sh.holes.push(ho); ext(sh, yO, yO - yI, mW);   // paño de muro que tapa las ranuras, con el óculo
       const ri = new THREE.Shape(); ri.absarc(xc, zc, R + .10, 0, Math.PI * 2, false); const rh = new THREE.Path(); rh.absarc(xc, zc, R, 0, Math.PI * 2, true); ri.holes.push(rh); ext(ri, 6.606, .155, mC);   // cejilla marino
-      for (const [yy, m] of [[6.376, gl], [6.44, vin]]){ const d = new THREE.Mesh(new THREE.CircleGeometry(R, 72), Array.isArray(m) ? m[0] : m); d.position.set(xc, zc, o.z - yy); g.add(d); }
+      for (const [yy, m] of [[6.376, gl], [6.44, vin]]){ const d = new THREE.Mesh(new THREE.CircleGeometry(R, 72), Array.isArray(m) ? m[0] : m); d.position.set(xc, zc, o.z - yy); if (m === vin) d.renderOrder = 3; g.add(d); }
     } }
   tag('canceleria', 'pop');
   /* ---- portal marino del acceso (propuesta B): marco de 5.70 × 3.05 que sale 0.60 del frente y abraza puerta y ventanas altas; fondo verde profundo y línea LED amarilla bajo el dintel ---- */
