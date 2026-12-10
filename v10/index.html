@@ -372,6 +372,7 @@ VISOR.modulo = {
     const dS = NV.dS, FS = Object.assign({}, FM); for (const k of ['zBaja', 'vz0', 'vz1', 'cen0', 'cen1', 'puertaH', 'vaZ0', 'vaZ1', 'logoZc']) FS[k] = FM[k] + dS; FS.logoZc = NV.piso + 5.125;   // ajuste c: logo recentrado entre el portal (N+3.05) y la cenefa del volumen central (N+7.20);    // cotas z del salón, ya movidas con su NPT
     const zG = (x, y) => zRas(x, y) - .03;        // base de lo que va sobre el estacionamiento (inclinado) o la gravilla: sigue la rasante en el punto
     const MB = new Proxy({}, { get:(o, k) => B(M[k]) });   // materiales recortables
+    MB.aplanadoExt.userData.fach = 'ext';   // (10-12) inspiraciones de fachada: los materiales marcados cambian de acabado en tiempo real (solo construcciones)
     /* limpieza de fachada: B() deja los materiales a doble cara (para ver el interior al cortar). En un volumen cerrado la cara trasera del vecino asoma en cada arista, sin cortar el depth-test, y se ve con la normal invertida y bien iluminada:
        eran las "líneas finas y claras" en juntas y esquinas. Los muros, pretiles y losas de la fachada norte van con SOL(): mismo material recortable pero a una sola cara. */
     const SOL_ = new Map(), SOL = m => { if (!m || m.transparent) return m; let c = SOL_.get(m); if (!c){ c = m.clone(); c.clippingPlanes = m.clippingPlanes; c.side = THREE.FrontSide; SOL_.set(m, c); } return c; }, SOLS = a => a.map(SOL);
@@ -387,16 +388,19 @@ VISOR.modulo = {
     prism(root, rect(...bb), [], -.2, (x, y) => zf(x, y), [M.conc, M.conc, M.conc], null, { cast:false, bottom:false });
     tag('plancha', 'pop');
     // lienzo con acrílico y líneas del DXF
+    const pinta = (FUERA, JUEGO) => {
     const s = 40, W = Math.round((bb[2] - bb[0]) * s), H = Math.round((bb[3] - bb[1]) * s);
     const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
     const P = (px, py) => [(px - bb[0]) * s, (bb[3] - py) * s];
-    x.fillStyle = '#3f7c58'; x.fillRect(0, 0, W, H);
-    for (const j of G.acrilico_juego){ const jb = bboxOf(j.ext); if (!inBB((jb[0] + jb[2]) / 2, (jb[1] + jb[3]) / 2, bb)) continue; const a = P(jb[0], jb[3]); x.fillStyle = '#2f62a0'; x.fillRect(a[0], a[1], (jb[2] - jb[0]) * s, (jb[3] - jb[1]) * s); }
+    x.fillStyle = FUERA; x.fillRect(0, 0, W, H);
+    for (const j of G.acrilico_juego){ const jb = bboxOf(j.ext); if (!inBB((jb[0] + jb[2]) / 2, (jb[1] + jb[3]) / 2, bb)) continue; const a = P(jb[0], jb[3]); x.fillStyle = JUEGO; x.fillRect(a[0], a[1], (jb[2] - jb[0]) * s, (jb[3] - jb[1]) * s); }
     x.globalAlpha = .18; x.globalCompositeOperation = 'multiply'; for (let yy = 0; yy < H; yy += 256) for (let xx = 0; xx < W; xx += 256) x.drawImage(TEX.noiseC, xx, yy); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
     x.strokeStyle = '#f6f6f2'; x.lineWidth = .05 * s; x.lineCap = 'butt';
     for (const l of G.cancha_lineas){ if (!l.p.every(p => inBB(p[0], p[1], bb, .01))) continue; x.beginPath(); l.p.forEach((p, k) => { const q = P(p[0], p[1]); k ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]); }); if (l.c) x.closePath(); x.stroke(); }
-    const t = canvasTex(c);
+    return canvasTex(c); };   // (10-12) colores de cancha alternables desde el menú
+    const t = pinta('#3f7c58', '#2f62a0');
     const mat = std('#ffffff', .7, { map:t, bumpMap:rep(TEX.acrB, 1), bumpScale:.3, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-4 });
+    mat.userData.cancha = { actual:t, gen:k => k === 'mzt' ? pinta('#CDB48E', '#36679A') : pinta('#d3c4a6', '#2c57a3') };
     surf(root, rect(...bb), [], (px, py) => zf(px, py) + .004, mat, (px, py) => [(px - bb[0]) / (bb[2] - bb[0]), (py - bb[1]) / (bb[3] - bb[1])]);
     // red y postes
     for (const p of G.red.postes) if (inBB(p[0], p[1], bb)) poste(root, p[0], p[1], zf(p[0], p[1]), zf(p[0], p[1]) + 1.07, .04, M.galv);
@@ -495,7 +499,7 @@ VISOR.modulo = {
   tag('barda', 'grow');
 
   /* ---- muros (A-MURO, A-MURO-CONTENEDOR, A-MURO-INT, A-BARDA) ---- */
-  const arena = SOL(B(std('#EAE3D3', .9, { bumpMap:rep(TEX.concB, 2), bumpScale:.3 })));
+  const arena = SOL(B(std('#EAE3D3', .9, { bumpMap:rep(TEX.concB, 2), bumpScale:.3 }))); arena.userData.fach = 'vol';
   const SPEC = {
     barda:   { z0:0, z1:NV.barda, mats:[M.cap, M.block, M.block] },
     salon:   { z0:0, z1:NV.salonMuro, mats:[MB.cap, MB.aplanadoExt, MB.aplanado] },
@@ -832,7 +836,7 @@ VISOR.modulo = {
   /* ---- acceso cubierto en doble altura: muros laterales y frente de muro con puerta doble y una ventana alta a cada lado ---- */
   const PRE_A = 1.75, EXT_S = 3.5, YV0 = S[3] - EXT_S;   // ajuste c: pretil del volumen central N+5.95 a N+7.70 (alas N+6.45); el volumen penetra EXT_S = 3.5 m al sur sobre el salón (hasta y = YV0)
   const A = C.acceso, gl = MB.glass, stl = MB.steel, ext = SOLS([MB.cap, MB.aplanadoExt, MB.aplanadoExt]), extA = SOLS([MB.cap, arena, arena]);
-  const zoc = SOL(B(std('#2E5E45', .85)));
+  const zoc = SOL(B(std('#2E5E45', .85))); zoc.userData.fach = 'zoc';
   { const [P0, P1] = FM.puerta, yf0 = A[3] - .15, yf1 = A[3], yg = A[3] - .075, e = .005;
     box(roofs, A[0] + .06, S[3] - .03, A[2] - .06, A[3] - .06, NV.salonMuro - .15, NV.salonMuro - .002, SOLS([MB.cap, MB.aplanadoExt, MB.aplanado]));   // limpieza: la losa del acceso se mete 6 cm (antes 1 cm) dentro del espesor de los muros: su canto, a 1 cm de la cara vista, asomaba como una línea punteada a N+5.80 y N+5.95
     // pretil: norte del salón a los lados del acceso y perímetro del acceso
@@ -867,7 +871,7 @@ VISOR.modulo = {
   /* ---- fachada norte del salón, diseño D (27-11-2026): en cada ala (x 46.042–49.385 y 56.389–59.732) muro macizo con 4 ranuras verticales de vidrio fijo,
           simétricas respecto al eje del acceso (x 52.887); niveles desde N±0.00. Sin antepecho ni panel ciego: un solo paño de vidrio claro.
           Cada ranura lleva una cejilla marino perimetral de aluminio (cara 0.10, sale 0.15). Las 4 van de N+2.65 (sobre el exhibidor de la pro shop, 2.53) a N+5.80, alineadas arriba y abajo. ---- */
-  const marinoM = SOL(B(std('#1F3F6B', .45, { metalness:.35 })));
+  const marinoM = SOL(B(std('#1F3F6B', .45, { metalness:.35 }))); marinoM.userData.fach = 'acc';
   const CEJ = .10, SAL = .15;
   // (los paños de muro de las alas con sus 4 ranuras se construyen arriba, como paños continuos: panoY)
   tag('mamposteria', 'grow');
@@ -902,7 +906,11 @@ VISOR.modulo = {
     box(root, px0, yf, px0 + PJ, yf + PS, 0, hP, marinoM); box(root, px1 - PJ, yf, px1, yf + PS, 0, hP, marinoM); box(root, px0, yf, px1, yf + PS, hP - .25, hP, marinoM);
     const fv = (xa, xb, za, zb) => box(root, xa, yf, xb, yf + .014, za, zb, zoc, fr);
     const [W0, W1] = FM.accVentanas;
-    fv(px0 + PJ, px1 - PJ, FS.puertaH, hP - .25); fv(W0[1], D0, 0, FS.puertaH); fv(D1, W1[0], 0, FS.puertaH);
+    fv(px0 + PJ, px1 - PJ, FS.puertaH, hP - .25);
+    // (10-12) detalle de la Propuesta Mazatlán: marco de cantera rosa de 0.15 alrededor del vano de la puerta (oculto salvo en esa propuesta)
+    { const g = new THREE.Group(); g.name = 'det_mzt'; g.userData.noBatch = true; g.visible = false; root.add(g);
+      const can = SOL(B(std('#4B3A2A', .42, { metalness:.55 }))), CW = .15, CP = .06, hD = FS.puertaH;
+      box(g, D0 - CW, yf, D0, yf + CP, 0, hD + CW, can); box(g, D1, yf, D1 + CW, yf + CP, 0, hD + CW, can); box(g, D0, yf, D1, yf + CP, hD, hD + CW, can); } fv(W0[1], D0, 0, FS.puertaH); fv(D1, W1[0], 0, FS.puertaH);
     fv(px0 + PJ, W0[1], 0, FS.vaZ0); fv(W1[0], px1 - PJ, 0, FS.vaZ0);
     const ledY = new THREE.MeshStandardMaterial({ color:0xdce33f, emissive:0xa8b020, emissiveIntensity:0, roughness:.4 }); emis.push(ledY); const ledYB = B(ledY); emis.push(ledYB);
     box(root, px0 + PJ, yf + .02, px1 - PJ, yf + .06, hP - .31, hP - .25, ledYB, fr);
@@ -919,7 +927,7 @@ VISOR.modulo = {
           Borde de 0.10 en aplanado del tono de la fachada, remate de piedra clara que sobresale 0.03 y zoclo oscuro. Plantas a N+1.00-1.30: agave, pasto alto (Muhlenbergia / carrizo) y sansevieria,
           con hueco de 0.26 a cada lado de los bañadores. ---- */
   const BAN_ALA = [46.416, 47.79, 2 * FM.ejeX - 47.79, 2 * FM.ejeX - 46.416];   // bañadores LED de piso en los machones (dentro de las jardineras)
-  const JARD = [{ x0:45.592, x1:49.635, libre:-1 }, { x0:56.139, x1:60.182, libre:1 }];
+  const JARD = [{ x0:32.429, x1:49.635, libre:-1 }, { x0:56.139, x1:73.345, libre:1 }];   // (10-12) corridas por toda la fachada (gimnasio y ala oriente son muros ciegos), validado por la mesa de diseño
   for (const j of JARD) j.zt = Math.min(zG(j.x0, 6.451), zG(j.x1, 6.451), zG(j.x0, 6.801), zG(j.x1, 6.801)) + .70;   // z del remate
   const PLANTAS = [];
   const zJard = x => JARD.find(j => x >= j.x0 && x <= j.x1).zt;
@@ -943,7 +951,7 @@ VISOR.modulo = {
       // macizo: 4 hileras (atrás alta, delante baja), h sobre el piso (zg) y recortado al tope N+2.30
       for (const [y, h0, dx, n] of [[6.495, 1.96, .075, 9], [6.55, 1.84, .08, 9], [6.605, 1.72, .08, 9], [6.65, 1.62, .085, 8]]){
         for (let x = sx0 + .04 + r() * dx; x < sx1 - .02; x += dx * (.75 + r() * .5)){
-          if (!hay(x)) continue; const f = fac(x);
+          if (!hay(x)) continue; const f = fac(x) * ((x < 45.592 || x > 60.182) ? .70 : 1);   // (10-12) tramos de gimnasio y ala oriente: pasto bajo de 0.6-0.8 (mesa de diseño)
           for (let q = 0; q < n; q++){ const h = Math.min((h0 + (r() - .5) * .40) * f, capZ - zg), ww = .06 + r() * .045;
             add(x + (r() - .5) * .11, y + (r() - .5) * .05, h - (zs - zg), ww, .05 + r() * .30, r() * 6.283, VERDES); } } }
       return inst; };
@@ -956,6 +964,7 @@ VISOR.modulo = {
       const sansev = (px0, y) => { const x = X(px0); for (let q = 0; q < 16; q++){ const h = Math.min(1.62 + r() * .22, capZ - zg) - (zs - zg), a = q * 2.4 + r() * .3, d = .03 + r() * .06;
           add(x + Math.cos(a) * d, y + Math.sin(a) * d * .5, h, .10 + r() * .035, .03 + r() * .10, a, VERDE_S); } };
       palma(48.86, 6.56); sansev(45.84, 6.55);
+      palma(41.20, 6.56); palma(36.82, 6.56); sansev(44.2, 6.55); sansev(39.0 + 1.1, 6.55); sansev(33.2, 6.55);   // tramo del gimnasio (espejo en el ala oriente), entre arbotantes
       return troncos; };
     const volcar = (inst, zs, troncos, zg) => {
       const im = new THREE.InstancedMesh(bladeG, plM, inst.length); im.castShadow = true; im.receiveShadow = false;
@@ -1013,13 +1022,13 @@ VISOR.modulo = {
     const poolM = new THREE.MeshBasicMaterial({ map:poolT, transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending, fog:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-4 });
     const glow = [];
     ARB_X.forEach((x, i) => {
-      const zc = zRas(x, YW + .2) + 2.40, yL = YW + .17;
-      box(root, x - .06, YW, x + .06, YW + .025, zc - .12, zc + .12, MB.steel);                         // placa de fijación al muro
+      const zc = zRas(x, YW + .2) + 3.20, yL = YW + .29;   // (10-12) subidos de 2.40 a 3.20: la fachada creció con la barda de las terrazas
+      box(root, x - .06, YW, x + .06, YW + .135, zc - .12, zc + .12, MB.steel);                         // placa de fijación al muro
       box(root, x - .02, YW + .025, x + .02, yL, zc - .02, zc + .02, MB.steel);                         // brazo
       cyl(root, x, yL, zc - .09, zc + .10, .065, .065, MB.steel, 16);                                   // cuerpo
       cyl(root, x, yL, zc - .098, zc - .088, .052, .052, lensM, 16);                                    // lente emisivo hacia abajo
       cyl(root, x, yL, zc + .10, zc + .115, .075, .075, MB.steel, 16);                                  // tapa
-      const f = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 2.3), fanM); f.position.copy(V(x, YW + .012, zc - 1.15 + .10)); f.renderOrder = 7; f.visible = false; root.add(f); glow.push(f);
+      const f = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 2.3), fanM); f.position.copy(V(x, YW + .14, zc - 1.15 + .10)); f.renderOrder = 7; f.visible = false; root.add(f); glow.push(f);
       const pm = surf(root, rect(x - 1.8, YW, x + 1.8, YW + 3.0), [], (px, py) => zRas(px, py) + .03, poolM, (px, py) => [(px - (x - 1.8)) / 3.6, (py - YW) / 3.0]); pm.renderOrder = 6; pm.receiveShadow = false; pm.visible = false; glow.push(pm);
       if (REAL.includes(i)){ const pl = new THREE.PointLight(0xffb46b, 0, 6.5, 2); pl.position.copy(V(x, YW + .45, zc - .15)); pl.userData.ultima = true; root.add(pl); nightL.push([pl, 7]); }
     });
@@ -1028,14 +1037,63 @@ VISOR.modulo = {
   }
   /* ---- pintura: cenefa de franjas en el pretil (N+5.95 a N+6.45) en los 4 lados y logo sobre la puerta del acceso. La fachada baja ya no se pinta:
           las alas del frente norte son ventanales en el plano final. ---- */
-  { const cen = B(std('#2F62A0', .7, { polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2 }));
+  const CQ = [];
+  { const cen = B(std('#2F62A0', .7, { polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2 })); cen.userData.fach = 'cen';
     const c0 = zRT, c1 = zRT + .5, o = .007, ledC = (() => { const m = new THREE.MeshStandardMaterial({ color:0xfff4dc, emissive:0xffdca8, emissiveIntensity:0, roughness:.4 }); emis.push(m); const mb = B(m); emis.push(mb); return mb; })(),
-      cq = (a, b, k0 = c0, k1 = c1) => { quadUV(root, a, b, k0, k1, cen, 0, Math.hypot(b[0] - a[0], b[1] - a[1]) / FM.cenTile); seg(root, a, b, k0 + .015, k0 + .035, .03, ledC, false); seg(root, a, b, k1 - .035, k1 - .015, .03, ledC, false); }, cA0 = zRT + PRE_A - .5, cA1 = zRT + PRE_A;   // el volumen central lleva la cenefa en N+7.20-7.70
+      cq = (a, b, k0 = c0, k1 = c1) => { CQ.push([a, b, k0, k1]); quadUV(root, a, b, k0, k1, cen, 0, Math.hypot(b[0] - a[0], b[1] - a[1]) / FM.cenTile); seg(root, a, b, k0 + .015, k0 + .035, .03, ledC, false); seg(root, a, b, k1 - .035, k1 - .015, .03, ledC, false); }, cA0 = zRT + PRE_A - .5, cA1 = zRT + PRE_A;   // el volumen central lleva la cenefa en N+7.20-7.70
     // limpieza: las cintas de la cenefa se prolongan o (7 mm) en cada extremo para sellar las esquinas (antes quedaba una ranura de 7 mm con el pretil a la vista = línea vertical en cada esquina) y ninguna atraviesa a la vecina
     cq([S[2] + o, S[3] + o], [A[2] + o, S[3] + o]); cq([A[0] - o, S[3] + o], [S[0] - o, S[3] + o]);
     cq([A[2] + o, YV0 - o], [A[2] + o, A[3] + o], cA0, cA1); cq([A[2] + o, A[3] + o], [A[0] - o, A[3] + o], cA0, cA1); cq([A[0] - o, A[3] + o], [A[0] - o, YV0 - o], cA0, cA1); cq([A[0] - o, YV0 - o], [A[2] + o, YV0 - o], cA0, cA1);
     cq([S[0] - o, S[3] + o], [S[0] - o, S[1] - o]); cq([S[0] - o, S[1] - o], [S[2] + o, S[1] - o]); cq([S[2] + o, S[1] - o], [S[2] + o, S[3] + o]);
     { const t = tex('cenefa_tex', 2048, Math.round(2048 * (c1 - c0) / FM.cenTile), '#2F62A0'); t.wrapS = THREE.RepeatWrapping; cen.map = t; cen.color.set('#ffffff'); cen.needsUpdate = true; }
+    /* ---- (10-12) PROPUESTA MAZATLÁN según la imagen de referencia del arquitecto (grupos det_mzt, solo con ese tema): todo en aplanado claro tono cantera; cornisa lisa engrosada en el pretil
+            central (0.65, sale 0.07); en las alas bajas (gimnasio y ala oriente) BANDA LISA GRUESA de la losa al remate de la barda (sale 0.12) que da la vuelta por las orillas de la terraza,
+            jambas lisas en las esquinas y, remetido, ZÓCALO-PAÑO DE PIEDRA cantera clara en hiladas de la jardinera a la banda (detalle, no volumen). ---- */
+    { const gC = new THREE.Group(), gT = new THREE.Group(); for (const g of [gC, gT]){ g.name = 'det_mzt'; g.userData.noBatch = true; g.visible = false; } root.add(gC); roofs.add(gT);
+      const lisoM = MB.aplanadoExt;
+      const banda = (g, a, b, z0, z1, c, e, x0 = e, x1 = e, st = false, mt = lisoM) => {
+        const dx = b[0] - a[0], dy = b[1] - a[1], L0 = Math.hypot(dx, dy), ux = dx / L0, uy = dy / L0; let nx = -uy, ny = ux;
+        if (nx * ((a[0] + b[0]) / 2 - c[0]) + ny * ((a[1] + b[1]) / 2 - c[1]) < 0){ nx = -nx; ny = -ny; }
+        const A2 = [a[0] - ux * x0, a[1] - uy * x0], B2 = [b[0] + ux * x1, b[1] + uy * x1], off = (p, d) => [p[0] + nx * d, p[1] + ny * d];
+        seg(g, off(A2, (e - .03) / 2), off(B2, (e - .03) / 2), z0, z1, e + .03, mt, true);
+        if (st) qS(g, off(A2, e + .003), off(B2, e + .003), z0, z1);
+        seg(g, off(A2, e + .008), off(B2, e + .008), z0 + .01, z0 + .03, .016, ledC, false); };   // LED cálido oculto bajo el canto inferior (lava la piedra de noche)
+      const cS = [(S[0] + S[2]) / 2, (S[1] + S[3]) / 2], cAc = [(A[0] + A[2]) / 2, (A[1] + A[3]) / 2];
+      const piedra = (() => { const c = document.createElement('canvas'), W = 1024, H = 512; c.width = W; c.height = H; const x = c.getContext('2d'), r = rng(913);   // cantera clara rugosa en hiladas, tile 4.00 x 2.00
+        x.fillStyle = '#a3967f'; x.fillRect(0, 0, W, H); const T = ['#d3c6ad', '#cbbda3', '#dacdb6', '#c4b59b', '#d0c2a7', '#ddd1bb', '#c8b89c', '#bfae93'];
+        for (let yy = 0; yy < H;){ const h = 34 + r() * 38; for (let xx = -r() * 140; xx < W;){ const w = 110 + r() * 230; x.fillStyle = T[Math.floor(r() * T.length)]; x.fillRect(xx + 2.5, yy + 2.5, w - 5, h - 5);
+            for (let k = 0; k < 140; k++){ x.fillStyle = `rgba(${r() < .55 ? '110,95,72' : '255,250,238'},${.05 + r() * .12})`; x.fillRect(xx + 3 + r() * (w - 8), yy + 3 + r() * (h - 8), 1 + r() * 5, 1 + r() * 3); }
+            xx += w; } yy += h; }
+        const t = canvasTex(c); t.wrapS = THREE.RepeatWrapping; return t; })();
+      const stoneM = B(std('#ffffff', .95, { map:piedra, bumpMap:piedra, bumpScale:1.2 }));
+      const qS = (g, a, b, z0, z1) => { const m = quadUV(g, a, b, z0, z1, stoneM, 0, Math.hypot(b[0] - a[0], b[1] - a[1]) / 4.0), uv = m.geometry.attributes.uv;   // piedra con escala real (tile 4.00 x 2.00)
+        for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * (z1 - z0) / 2.0); uv.needsUpdate = true; return m; };
+      // cornisa del pretil central; la de la fachada a las canchas (caras al sur) lleva piedra
+      for (const [a, b, k0, k1] of CQ){ const c = k0 === cA0 ? cAc : cS; banda(gC, a, b, k0 - .15, k1 + .02, c, .07, .07, .07, Math.abs(a[1] - b[1]) < 1e-6 && a[1] < c[1]); }
+      for (const [xa, xb, zT, zTB, hB, cx] of [[32.429, 45.592, zGt, zGtB, 1.05, 39.0], [60.182, 73.345, zTer, zTerB, 1.10, 66.76]]){
+        const w = xa < 50, xo = w ? xa : xb, c = [cx, 2.5], zB0 = zTB - .10, zB1 = zT + hB + .04;
+        banda(gT, [xa, 6.471], [xb, 6.471], zB0, zB1, c, .12, w ? .12 : 0, w ? 0 : .12);                                  // banda lisa gruesa a la calle (losa + barda)
+        banda(gT, [xo, 6.591], [xo, -1.379], zB0, zMz + .02, c, .12, 0, .12);                                              // orilla poniente / oriente de la terraza
+                          // orilla sur (hacia las canchas)
+        const zJ = JARD[w ? 0 : 1].zt;
+        box(gC, w ? xa - .12 : xb - .40, 6.451, w ? xa + .40 : xb + .12, 6.591, zRas(xo, 6.6) - .05, zB0, [lisoM, lisoM, lisoM]);   // jamba lisa de esquina (da la vuelta)
+        const s0 = w ? xa + .40 : A[2], s1 = w ? A[0] : xb - .40;   // (10-12) la piedra corre por el ala del salón hasta el quiebre con el volumen central
+        qS(gC, [s0, 6.4765], [s1, 6.4765], zJ - .02, zB0); }
+      // (10-12) lado de las canchas: espesor de entrepiso CORRIDO y parejo de punta a punta (terraza del gimnasio, terraza del salón / mezzanine y terraza oriente), N+2.55 a N+2.97, en piedra
+      banda(gT, [32.429, -1.379], [73.345, -1.379], P0 + 2.55, zMz + .02, [52.9, 2.5], .12, .12, .12, true);
+      /* ---- (10-12) versión INDUSTRIAL (grupos det_ind, solo con ese tema): cenefas NEGRAS en las partes superiores y márgenes de la fachada: remate del pretil central, remate de las
+              bardas de terraza, orillas de las terrazas y entrepiso corrido hacia las canchas, y franjas verticales en las esquinas (alas bajas y acceso). Lámina/aplanado negro mate. ---- */
+      { const iC = new THREE.Group(), iT = new THREE.Group(); for (const g of [iC, iT]){ g.name = 'det_ind'; g.userData.noBatch = true; g.visible = false; } root.add(iC); roofs.add(iT);
+        const negro = B(std('#17181a', .55, { metalness:.35 }));
+        for (const [a, b, k0, k1] of CQ) banda(iC, a, b, k0 - .10, k1 + .02, k0 === cA0 ? cAc : cS, .05, .05, .05, false, negro);
+        for (const [xa, xb, zT, zTB, hB, cx] of [[32.429, 45.592, zGt, zGtB, 1.05, 39.0], [60.182, 73.345, zTer, zTerB, 1.10, 66.76]]){
+          const w = xa < 50, xo = w ? xa : xb, c = [cx, 2.5];
+          banda(iT, [xa, 6.471], [xb, 6.471], zT + .55, zT + hB + .04, c, .06, w ? .06 : 0, w ? 0 : .06, false, negro);
+          banda(iT, [xo, 6.531], [xo, -1.379], P0 + 2.55, zMz + .02, c, .06, 0, .06, false, negro);
+          box(iC, w ? xa - .06 : xb - .30, 6.451, w ? xa + .30 : xb + .06, 6.511, zRas(xo, 6.6) - .05, zT + .55, [negro, negro, negro]); }   // margen vertical en la esquina
+        banda(iT, [32.429, -1.379], [73.345, -1.379], P0 + 2.55, zMz + .02, [52.9, 2.5], .06, .06, .06, false, negro);
+      }   // (10-12) sin márgenes negros en las esquinas del acceso (pedido del arquitecto)
+    }
     /* ---- (28-nov, ajuste d) ANUNCIO LUMINOSO CORPÓREO en lugar del logo pintado (mismo centro, N+5.125, y mismo ancho, 3.10): disco-caja de luz de Ø1.44 x 0.09 separado 0.04 del muro, con la
             cara del logo y canto marino; letras "MAZATLÁN" extruidas 0.06 (Shape armada con los contornos de la fuente del logo, sin cargar nada de internet); "CLUB DE TENIS" en letras delgadas (0.02) con sus
             dos reglas. De noche: la cara del disco emite (retroiluminado, sin quemarse), las letras llevan cara ligeramente emisiva y un halo LED cálido (plano aditivo con el contorno de las letras desenfocado)
@@ -2266,7 +2324,7 @@ function applyAll(){
   cur.roofs.visible = tl || state.roofs; cur.people.visible = state.people && (!tl || TLvida()); cur.labels.visible = state.labels && (!tl || TLfin());
   cur.roofs.children.forEach(o => { if (o.isGroup && !o.userData.stg) o.visible = state.people; });
   CLIP.length = 0; const cc = CORTES.find(c => c.id === state.cut); if (cc && !tl){ cutPlane.constant = cc.z; CLIP.push(cutPlane); }
-  applySun(); syncSolar(); syncOjo();
+  applySun(); syncSolar(); syncOjo(); clipFix();
   cutFill.visible = state.cutfill && !tl;
   STG.visible = !tl || T >= terT1();
   document.querySelectorAll('#cutSeg button').forEach(b => { const on = b.dataset.cut === state.cut; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
@@ -2816,9 +2874,115 @@ function perfTick(){ if (!FT) return; const now = performance.now(); if (FT.t){ 
   if (avg > 45 && quality !== 'ligera'){ setQuality(quality === 'alta' ? 'media' : 'ligera'); FT.salto = 60; }
   else if (MOVIL && !FT.subio && avg < 19 && quality === 'ligera'){ FT.subio = 1; setQuality('media'); FT.salto = 60; } }
 var solarOn = true, ojoOn = false;
+/* (10-12) logos, viniles, vidrios y LED del módulo social se crearon con material sin recorte: en los cortes por nivel quedaban flotando. Se les asigna el plano de corte (CLIP)
+   a todo material sin clippingPlanes dentro del módulo social (plano x 30-76, y -3 a 7.6; acceso hasta 10.9), excepto personas y rótulos. En cada applyAll (los lotes estáticos se arman después). */
+function clipFix(){ const b = new THREE.Box3(), c = new THREE.Vector3();
+  for (const k in OPTS){ const O = OPTS[k], r = O.root; if (!r) continue;
+    const skip = new Set([O.people, O.labels].filter(Boolean));
+    const walk = o => { if (skip.has(o)) return; if (o.isMesh || o.isLine || o.isPoints){ b.setFromObject(o); b.getCenter(c);
+        const x = c.x + 68.422, y = -c.z - 13.199;
+        if (x > 30 && x < 76 && y > -3 && (y < 7.6 || (x > 49.4 && x < 56.4 && y < 10.9))) for (const m of [].concat(o.material)) if (m && !m.clippingPlanes){ m.clippingPlanes = CLIP; m.needsUpdate = true; } }
+      for (const ch of o.children) walk(ch); };
+    walk(r); if (O.roofs && O.roofs.parent !== r) walk(O.roofs); } }
 function syncOjo(){ for (const k in OPTS){ const r = OPTS[k].root; if (!r) continue; const a = r.getObjectByName('f03_ojo'), b = r.getObjectByName('f03_ranuras');
   if (a) a.visible = ojoOn && !state.tl; if (b && !state.tl) b.visible = !ojoOn; } const c = $('chkOjo'); if (c) c.checked = ojoOn; }
 function syncSolar(){ for (const k in OPTS){ const g = OPTS[k].roofs.getObjectByName('techumbre_solar'); if (g) g.visible = solarOn !== false && !state.tl; } const c = $('chkSolar'); if (c) c.checked = solarOn !== false; }
+
+var FACH = { tema:'actual', mats:null, tex:{} };
+function fachTex(tipo){ if (FACH.tex[tipo]) return FACH.tex[tipo];
+  const N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; const c = cv.getContext('2d'), R = Math.random;
+  const ruido = (n, a, tono) => { for (let i = 0; i < n; i++){ const v = tono[Math.floor(R() * tono.length)]; c.fillStyle = v; c.globalAlpha = a * R(); c.fillRect(R() * N, R() * N, 1 + R() * 3, 1 + R() * 3); } c.globalAlpha = 1; };
+  if (tipo === 'tierra'){            // tierra apisonada / terracota: estratos horizontales irregulares
+    c.fillStyle = '#d2a582'; c.fillRect(0, 0, N, N);
+    const tonos = ['#c48a63', '#cf9871', '#bd8058', '#d8a882', '#c99069', '#b9785a', '#d3a07a'];
+    let y = 0; while (y < N){ const h = 5 + R() * 22; c.fillStyle = tonos[Math.floor(R() * tonos.length)]; c.globalAlpha = .55 + R() * .45; c.beginPath(); c.moveTo(0, y);
+      for (let x = 0; x <= N; x += 32) c.lineTo(x, y + Math.sin(x / 90 + y) * 4 + (R() - .5) * 3); c.lineTo(N, y + h + 4); c.lineTo(0, y + h + 4); c.fill(); c.globalAlpha = 1; y += h; }
+    ruido(30000, .22, ['#8d5a3c', '#ecc9a8', '#a06a48', '#f2d7bc']);
+    c.strokeStyle = 'rgba(110,70,45,.22)'; c.lineWidth = 2; for (let k = 0; k < 4; k++){ const yy = (k + .5) * N / 4; c.beginPath(); c.moveTo(0, yy); c.lineTo(N, yy); c.stroke(); }   // juntas de tapial cada 0.50
+  } else if (tipo === 'adobe'){       // volumen del acceso: celosía de ladrillo de barro aparente
+    c.fillStyle = '#c9ae94'; c.fillRect(0, 0, N, N); const bh = N / 16, bw = N / 4;
+    for (let r = 0; r < 16; r++) for (let k = -1; k < 5; k++){ const x = k * bw + (r % 2 ? bw / 2 : 0); c.fillStyle = ['#b8714a', '#a9653f', '#c27d55', '#a05d3a', '#b97752'][Math.floor(R() * 5)]; c.fillRect(x + 4, r * bh + 4, bw - 8, bh - 8); }
+    ruido(20000, .3, ['#6a2f19', '#d98a5e']);
+  } else if (tipo === 'cimbra'){      // concreto aparente cimbrado con tabla
+    c.fillStyle = '#a7a39c'; c.fillRect(0, 0, N, N); const th = N / 8;
+    for (let r = 0; r < 8; r++){ const g = 150 + Math.floor(R() * 34); c.fillStyle = `rgb(${g},${g - 3},${g - 8})`; c.fillRect(0, r * th, N, th);
+      for (let k = 0; k < 40; k++){ c.strokeStyle = `rgba(${R() < .5 ? '70,68,64' : '215,212,205'},${.08 + R() * .12})`; c.lineWidth = 1 + R() * 2; c.beginPath(); const yy = r * th + R() * th; c.moveTo(0, yy);
+        for (let x = 0; x <= N; x += 64) c.lineTo(x, yy + (R() - .5) * 5); c.stroke(); }
+      c.fillStyle = 'rgba(60,58,55,.55)'; c.fillRect(0, r * th, N, 2); }
+    ruido(30000, .25, ['#5e5b57', '#d8d4cc']); for (let k = 0; k < 30; k++){ c.fillStyle = 'rgba(70,68,64,.5)'; c.beginPath(); c.arc(R() * N, R() * N, 1 + R() * 2.5, 0, 7); c.fill(); }   // poros
+  } else if (tipo === 'estucoH' || tipo === 'estucoV'){   // estuco de cal con color integral: peinado fino (horizontal en muros, vertical tipo tablón en el acceso); juntas de cimbra cada 0.60 (tile = 3.60 m)
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, N, N);
+    for (let k = 0; k < 70; k++){ const x = R() * N, y = R() * N, r = 60 + R() * 220, g = c.createRadialGradient(x, y, 0, x, y, r), v = R() < .5 ? '200,200,200' : '255,255,255';
+      g.addColorStop(0, `rgba(${v},${.15 + R() * .2})`); g.addColorStop(1, `rgba(${v},0)`); c.fillStyle = g; c.fillRect(x - r, y - r, 2 * r, 2 * r); }   // nubes de cal
+    const V = tipo === 'estucoV';
+    for (let k = 0; k < 2600; k++){ const p = R() * N, q = R() * N, L = 30 + R() * 160; c.strokeStyle = `rgba(${R() < .55 ? '150,150,150' : '255,255,255'},${.04 + R() * .08})`; c.lineWidth = .6 + R() * 1.2; c.beginPath();
+      if (V){ c.moveTo(p, q); c.lineTo(p + (R() - .5) * 2, q + L); } else { c.moveTo(p, q); c.lineTo(p + L, q + (R() - .5) * 2); } c.stroke(); }   // peinado
+    if (V){ const bw = N / 40; for (let k = 0; k < 40; k++){ c.fillStyle = `rgba(${R() < .5 ? '0,0,0' : '255,255,255'},${.012 + R() * .02})`; c.fillRect(k * bw, 0, bw, N); } }   // tablones 9 cm
+    else { c.fillStyle = 'rgba(95,95,95,.30)'; for (let k = 0; k < 6; k++) c.fillRect(0, k * N / 6, N, 2.5); }   // juntas de cimbra a 0.60
+    ruido(26000, .14, ['#8a8a8a', '#ffffff']);
+  } else if (tipo === 'cenefaT'){     // cenefa tono sobre tono: franja de aplanado liso con rayado vertical fino
+    c.fillStyle = '#9C8664'; c.fillRect(0, 0, N, N);
+    for (let x = 0; x < N; x += 6){ c.fillStyle = `rgba(${R() < .5 ? '120,100,72' : '220,205,180'},${.25 + R() * .2})`; c.fillRect(x, 0, 2, N); }
+    ruido(12000, .15, ['#8c7756', '#d8c7a8']);
+  } else if (tipo === 'canteraB'){   // aplanado bruñado en despiece de cantera (color integral con leve variación por pieza): hiladas de 0.60, piezas de 0.90-1.80, bruñas finas; tile 3.60
+    const hR = N / 6; c.fillStyle = '#d9ccb5'; c.fillRect(0, 0, N, N);
+    const TT = ['#e3d7c2', '#dccfb8', '#e8ddca', '#d6c8af', '#e0d3bd', '#ebe1cf', '#d9cbb3'];
+    for (let k = 0; k < 6; k++){ let x = k % 2 ? -N * .12 : 0; const L = [.25, .5, .25, .38, .24, .38, .5, .26][k % 8];
+      while (x < N){ const w = N * (L + R() * .22); c.fillStyle = TT[Math.floor(R() * TT.length)]; c.fillRect(x + 1.5, k * hR + 1.5, w - 3, hR - 3);
+        for (let q = 0; q < 900; q++){ c.fillStyle = `rgba(${R() < .5 ? '150,135,110' : '255,250,238'},${.05 + R() * .10})`; c.fillRect(x + R() * w, k * hR + R() * hR, 1 + R() * 3, 1 + R() * 2); }
+        if (x + w > N){ c.fillStyle = c.fillStyle; } x += w; } }
+    c.fillStyle = 'rgba(120,105,85,.55)'; for (let k = 0; k <= 6; k++) c.fillRect(0, k * hR - 1.5, N, 3);
+    ruido(20000, .10, ['#9c8f78', '#ffffff']);
+  } else if (tipo === 'cal'){         // aplanado de cal arena (blanco cálido) con huella suave de llana
+    c.fillStyle = '#ede5d8'; c.fillRect(0, 0, N, N);
+    for (let k = 0; k < 900; k++){ const x = R() * N, y = R() * N, r = 20 + R() * 70, a0 = R() * 6.3; c.strokeStyle = `rgba(${R() < .5 ? '196,186,170' : '252,249,243'},${.10 + R() * .16})`; c.lineWidth = 2 + R() * 6; c.beginPath(); c.arc(x, y, r, a0, a0 + .6 + R()); c.stroke(); }
+    ruido(30000, .16, ['#b9ad99', '#fbf7f0']);
+  } else if (tipo === 'pulido'){      // cemento pulido: gris claro con nubes suaves, poros y juntas frías tenues
+    c.fillStyle = '#c4c3bf'; c.fillRect(0, 0, N, N);
+    for (let k = 0; k < 90; k++){ const x = R() * N, y = R() * N, r = 40 + R() * 160, g = c.createRadialGradient(x, y, 0, x, y, r), v = R() < .5 ? '150,149,145' : '220,219,214';
+      g.addColorStop(0, `rgba(${v},${.10 + R() * .14})`); g.addColorStop(1, `rgba(${v},0)`); c.fillStyle = g; c.fillRect(x - r, y - r, 2 * r, 2 * r); }
+    ruido(16000, .18, ['#8f8e8a', '#e6e5e0']); for (let k = 0; k < 60; k++){ c.fillStyle = 'rgba(90,90,88,.45)'; c.beginPath(); c.arc(R() * N, R() * N, .8 + R() * 1.6, 0, 7); c.fill(); }
+    c.strokeStyle = 'rgba(110,110,106,.25)'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, N / 2); c.lineTo(N, N / 2); c.moveTo(N / 2, 0); c.lineTo(N / 2, N); c.stroke();
+  } else if (tipo === 'lamina'){      // panel metálico negro de junta alzada (vertical)
+    c.fillStyle = '#1d1f21'; c.fillRect(0, 0, N, N); const pw = N / 6;
+    for (let k = 0; k < 6; k++){ const g = 26 + Math.floor(R() * 8); c.fillStyle = `rgb(${g},${g + 2},${g + 4})`; c.fillRect(k * pw + 6, 0, pw - 12, N);
+      c.fillStyle = 'rgba(255,255,255,.10)'; c.fillRect(k * pw + 2, 0, 3, N); c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(k * pw + 5, 0, 2, N); }
+    ruido(12000, .12, ['#3a3d40', '#101112']);
+  } else if (tipo === 'madera'){      // listones verticales de madera cálida
+    c.fillStyle = '#3b2414'; c.fillRect(0, 0, N, N); const lw = N / 16;
+    for (let k = 0; k < 16; k++){ const tn = ['#a8683a', '#b8784a', '#9a5d33', '#c08452', '#ae6f42'][Math.floor(R() * 5)]; c.fillStyle = tn; c.fillRect(k * lw + 4, 0, lw - 8, N);
+      for (let j = 0; j < 14; j++){ c.strokeStyle = `rgba(${R() < .5 ? '80,45,20' : '220,170,120'},${.15 + R() * .2})`; c.lineWidth = 1 + R() * 1.5; const x = k * lw + 6 + R() * (lw - 12); c.beginPath(); c.moveTo(x, 0);
+        for (let y = 0; y <= N; y += 64) c.lineTo(x + (R() - .5) * 3, y); c.stroke(); } }
+  } else if (tipo === 'piedra'){      // piedra laja apilada (volumen del acceso, propuesta moderna)
+    c.fillStyle = '#3a342c'; c.fillRect(0, 0, N, N); let y = 0;
+    while (y < N){ const h = 18 + R() * 34; let x = -R() * 80; while (x < N){ const w = 60 + R() * 170, g = R();
+        c.fillStyle = g < .33 ? '#8c7b66' : g < .66 ? '#a08c72' : '#76675a'; c.fillRect(x + 3, y + 3, w - 6, h - 5); c.fillStyle = 'rgba(255,240,220,.08)'; c.fillRect(x + 3, y + 3, w - 6, 3); x += w; } y += h; }
+    ruido(24000, .3, ['#2f2a24', '#c8b89c']);
+  }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; if ('SRGBColorSpace' in THREE) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const b = new THREE.CanvasTexture(cv); b.wrapS = b.wrapT = THREE.RepeatWrapping;
+  return (FACH.tex[tipo] = { t, b });
+}
+function fachMats(){ if (FACH.mats) return FACH.mats; const set = new Map();
+  scene.traverse(o => { if (!o.material) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { const k = m && m.userData && m.userData.fach; if (k && !set.has(m)) set.set(m, { k, color:m.color.clone(), map:m.map, bump:m.bumpMap, bs:m.bumpScale, rough:m.roughness, metal:m.metalness, vis:m.visible }); }); });
+  return (FACH.mats = set); }
+function setFachada(tema){ FACH.tema = tema; const TEMAS = {
+    desertica: { ext:['cimbra', '#fff0e2', .9, 2.0], vol:['cimbra', '#fff0e2', .9, 2.0], acc:['#6b3a22', .55, .35], cen:false },
+    industrial:{ ext:['pulido', '#ffffff', .32, .25], vol:['pulido', '#d9d9d6', .32, .25], acc:['#1b1c1d', .4, .6], zoc:['#c4c4c0', .4, 0], cen:false },
+    mazatlan:  { ext:['cal', '#E6DCCA', .88, .8], vol:['canteraB', '#ffffff', .86, 1.2], acc:['#4B3A2A', .42, .55], zoc:['#B9AD98', .92, 0], cen:false, cancha:'actual', det:true, ojo:true } };   // (10-12) según la imagen de referencia del arquitecto
+  const T = TEMAS[tema]; if (T && T.cancha) setCancha(T.cancha); if (T && T.ojo !== undefined){ ojoOn = T.ojo; syncOjo(); }
+  scene.traverse(o => { if (o.name === 'det_mzt') o.visible = !!(T && T.det); else if (o.name === 'det_ind') o.visible = tema === 'industrial'; });
+  for (const [m, o] of fachMats()){
+    if (!T){ m.color.copy(o.color); m.map = o.map; m.bumpMap = o.bump; m.bumpScale = o.bs; m.roughness = o.rough; m.metalness = o.metal; m.visible = o.vis; }
+    else if (o.k === 'cen'){ m.visible = T.cen !== false; if (T.cen && T.cen.tex){ const tx = fachTex(T.cen.tex); m.map = tx.t; m.color.set('#ffffff'); } }
+    else if (o.k === 'acc' || o.k === 'zoc'){ const v = T[o.k]; if (!v){ m.color.copy(o.color); m.roughness = o.rough; m.metalness = o.metal; m.map = o.map; } else { m.color.set(v[0]); m.roughness = v[1]; m.metalness = v[2]; } }
+    else { const [tipo, col, rough, bs] = T[o.k], tx = fachTex(tipo), rp = (tipo.startsWith('estuco') || tipo === 'canteraB') ? 1 / 3.6 : (o.k === 'vol' && tipo !== 'cimbra') ? .45 : (tipo === 'tierra' ? .55 : .30); tx.t.repeat.set(rp, rp); tx.b.repeat.set(rp, rp);
+      m.map = tx.t; m.bumpMap = tx.b; m.bumpScale = bs; m.color.set(col); m.roughness = rough; m.metalness = 0; }
+    m.needsUpdate = true; }
+  document.querySelectorAll('#fachBtns button').forEach(b => b.classList.toggle('on', b.dataset.t === tema)); renderer.shadowMap.needsUpdate = true; }
+function setCancha(k){ scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms){ const u = m && m.userData && m.userData.cancha; if (!u) continue;
+    if (k === 'arena' || k === 'mzt'){ if (!u[k]) u[k] = u.gen(k); m.map = u[k]; } else m.map = u.actual; m.needsUpdate = true; } });
+  document.querySelectorAll('#canchaBtns button').forEach(b => b.classList.toggle('on', b.dataset.c === k)); }
 function v10Menu(){
   const st = document.createElement('style'); st.textContent = `#btnTL{display:none!important}
 #viewBar{position:fixed;left:14px;right:14px;bottom:12px;z-index:4;padding:6px 8px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;max-width:max-content;margin:0 auto}
@@ -2836,6 +3000,13 @@ function v10Menu(){
   $('chkAnim').parentElement.after(lbS); $('chkSolar').addEventListener('change', e => { solarOn = e.target.checked; applyAll(); renderer.shadowMap.needsUpdate = true; });
   const lbO = document.createElement('label'); lbO.className = 'check'; lbO.innerHTML = '<input type="checkbox" id="chkOjo"> Opción fachada: ventana redonda (pelota de tenis)';
   lbS.after(lbO); $('chkOjo').addEventListener('change', e => { ojoOn = e.target.checked; applyAll(); renderer.shadowMap.needsUpdate = true; });
+  const fb = document.createElement('div'); fb.className = 'check'; fb.style.cssText = 'display:block;margin-top:6px';
+  fb.innerHTML = '<div style="font-size:12px;opacity:.8;margin-bottom:4px">Fachada · inspiración</div><div id="fachBtns" style="display:flex;gap:4px;flex-wrap:wrap"><button data-t="actual" class="on">Actual</button><button data-t="desertica">Desértica (concreto y piedra)</button><button data-t="industrial">Industrial (cemento pulido)</button><button data-t="mazatlan">Propuesta Mazatlán ★ (mesa de diseño)</button></div>';
+  lbO.after(fb);
+  const cb = document.createElement('div'); cb.className = 'check'; cb.style.cssText = 'display:block;margin-top:6px';
+  cb.innerHTML = '<div style="font-size:12px;opacity:.8;margin-bottom:4px">Color de canchas</div><div id="canchaBtns" class="fachRow" style="display:flex;gap:4px;flex-wrap:wrap"><button data-c="actual" class="on">Verde y azul</button><button data-c="arena">Arena y azul</button></div>';
+  fb.after(cb); cb.querySelectorAll('button').forEach(b => { b.style.cssText = 'padding:4px 9px;border-radius:999px;font-size:12px;cursor:pointer'; b.addEventListener('click', () => setCancha(b.dataset.c)); }); fb.querySelectorAll('button').forEach(b => { b.style.cssText = 'padding:4px 9px;border-radius:999px;font-size:12px;cursor:pointer'; b.addEventListener('click', () => setFachada(b.dataset.t)); });
+  const st2 = document.createElement('style'); st2.textContent = '#fachBtns button,#canchaBtns button{border:1px solid var(--line,#8884);background:transparent;color:inherit}#fachBtns button.on,#canchaBtns button.on{background:var(--accent);color:var(--accent-ink);border-color:transparent}'; document.head.appendChild(st2);
   setPanel(false);
 }
 function v10Init(){ try { v10Menu(); } catch (e) { console.warn('menu', e); } try { v10Paisaje(cur); } catch (e) { console.warn('paisaje', e); }
