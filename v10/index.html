@@ -713,7 +713,8 @@ VISOR.modulo = {
   const railG = (parent, a, b, z, h = 1.05, step = 1.2) => { seg(parent, a, b, z + h - .05, z + h, .05, MB.steel, false); seg(parent, a, b, z + .08, z + .12, .04, MB.steel, false);
     { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / .11)); for (let i = 1; i < n; i++){ const t = i / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t; box(parent, x - .008, y - .008, x + .008, y + .008, z + .12, z + h - .05, MB.steel, fr); } }
     for (const [p] of splitSeg(a, b, step)) box(parent, p[0] - .025, p[1] - .025, p[0] + .025, p[1] + .025, z, z + h, MB.steel, fr); box(parent, b[0] - .025, b[1] - .025, b[0] + .025, b[1] + .025, z, z + h, MB.steel, fr); };
-  railG(roofs, [45.592, 6.401], [32.479, 6.401], zGt); railG(roofs, [32.479, 6.401], [32.479, -1.329], zGt); railG(roofs, [32.479, -1.329], [45.592, -1.329], zGt);
+  box(roofs, 32.429, 6.301, 45.592, 6.451, zGt, zGt + 1.02, MB.aplanadoExt); box(roofs, 32.404, 6.281, 45.592, 6.471, zGt + 1.02, zGt + 1.05, MB.conc);   // (10-12) lado de la calle: barda baja a la altura del barandal
+  railG(roofs, [32.479, 6.401], [32.479, -1.329], zGt); railG(roofs, [32.479, -1.329], [45.592, -1.329], zGt);
   tag('estructura', 'drop');
 
   /* ---- MÓDULO SOCIAL ---- */
@@ -870,12 +871,30 @@ VISOR.modulo = {
   const CEJ = .10, SAL = .15;
   // (los paños de muro de las alas con sus 4 ranuras se construyen arriba, como paños continuos: panoY)
   tag('mamposteria', 'grow');
+  const ranG = new THREE.Group(); ranG.name = 'f03_ranuras'; ranG.userData.noBatch = true; root.add(ranG);   // (10-12) opción de fachada: el botón alterna ranuras F-03 / ventana redonda
   for (const [x0, x1, z0, z1] of RAN){
     const yg = 6.376, y1 = 6.451, za = P0 + z0, zb = P0 + z1;
-    quad(root, [x0, yg], [x1, yg], za, zb, gl);
-    box(root, x0 - CEJ, y1 - .005, x0, y1 + SAL, za - CEJ, zb + CEJ, marinoM, fr); box(root, x1, y1 - .005, x1 + CEJ, y1 + SAL, za - CEJ, zb + CEJ, marinoM, fr);
-    box(root, x0, y1 - .005, x1, y1 + SAL, za - CEJ, za, marinoM, fr); box(root, x0, y1 - .005, x1, y1 + SAL, zb, zb + CEJ, marinoM, fr);
+    quad(ranG, [x0, yg], [x1, yg], za, zb, gl);
+    box(ranG, x0 - CEJ, y1 - .005, x0, y1 + SAL, za - CEJ, zb + CEJ, marinoM, fr); box(ranG, x1, y1 - .005, x1 + CEJ, y1 + SAL, za - CEJ, zb + CEJ, marinoM, fr);
+    box(ranG, x0, y1 - .005, x1, y1 + SAL, za - CEJ, za, marinoM, fr); box(ranG, x0, y1 - .005, x1, y1 + SAL, zb, zb + CEJ, marinoM, fr);
   }
+  // opción: una ventana redonda por ala (Ø 3.00, la mayor que cabe entre N+2.70 y el pretil N+5.80) con vinil de pelota de tenis y cejilla marino
+  { const g = new THREE.Group(); g.name = 'f03_ojo'; g.userData.noBatch = true; g.visible = false; root.add(g);
+    const o = V(0, 0, 0), R = 1.50, zc = P0 + 4.20, yO = 6.456, yI = 6.296, mW = Array.isArray(wM) ? wM[0] : wM, mC = Array.isArray(marinoM) ? marinoM[0] : marinoM;
+    const cv = document.createElement('canvas'); cv.width = cv.height = 512; const c2 = cv.getContext('2d');
+    const gr = c2.createRadialGradient(190, 180, 30, 256, 256, 260); gr.addColorStop(0, '#eef766'); gr.addColorStop(1, '#b5cf27'); c2.fillStyle = gr; c2.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 5000; i++){ c2.fillStyle = `rgba(255,255,230,${Math.random() * .14})`; c2.fillRect(Math.random() * 512, Math.random() * 512, 2, 2); }
+    c2.strokeStyle = '#fbfbf0'; c2.lineWidth = 20; c2.lineCap = 'round';
+    c2.beginPath(); c2.arc(-70, 256, 255, -1.1, 1.1); c2.stroke(); c2.beginPath(); c2.arc(582, 256, 255, Math.PI - 1.1, Math.PI + 1.1); c2.stroke();
+    const tex = new THREE.CanvasTexture(cv); if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const vin = new THREE.MeshStandardMaterial({ map: tex, roughness: .5, metalness: 0, transparent: true, opacity: .95, side: THREE.DoubleSide });
+    const ext = (shape, y1, d, m) => { const ge = new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: false, curveSegments: 72 }); const me = new THREE.Mesh(ge, m); me.position.z = o.z - y1; me.castShadow = me.receiveShadow = true; g.add(me); };
+    for (const [xa, xb] of [[46.042, 49.385], [56.389, 59.732]]){ const xc = (xa + xb) / 2 + o.x;
+      const sh = new THREE.Shape([new THREE.Vector2(xa + o.x, P0 + 2.60), new THREE.Vector2(xb + o.x, P0 + 2.60), new THREE.Vector2(xb + o.x, zRB), new THREE.Vector2(xa + o.x, zRB)]);
+      const ho = new THREE.Path(); ho.absarc(xc, zc, R, 0, Math.PI * 2, true); sh.holes.push(ho); ext(sh, yO, yO - yI, mW);   // paño de muro que tapa las ranuras, con el óculo
+      const ri = new THREE.Shape(); ri.absarc(xc, zc, R + .10, 0, Math.PI * 2, false); const rh = new THREE.Path(); rh.absarc(xc, zc, R, 0, Math.PI * 2, true); ri.holes.push(rh); ext(ri, 6.606, .155, mC);   // cejilla marino
+      for (const [yy, m] of [[6.376, gl], [6.44, vin]]){ const d = new THREE.Mesh(new THREE.CircleGeometry(R, 72), Array.isArray(m) ? m[0] : m); d.position.set(xc, zc, o.z - yy); g.add(d); }
+    } }
   tag('canceleria', 'pop');
   /* ---- portal marino del acceso (propuesta B): marco de 5.70 × 3.05 que sale 0.60 del frente y abraza puerta y ventanas altas; fondo verde profundo y línea LED amarilla bajo el dintel ---- */
   { const A = C.acceso, yf = A[3], PS = .60, PJ = .25, px0 = FM.ejeX - 2.85, px1 = FM.ejeX + 2.85, hP = P0 + 3.05, [D0, D1] = FM.puerta;
@@ -886,6 +905,12 @@ VISOR.modulo = {
     fv(px0 + PJ, W0[1], 0, FS.vaZ0); fv(W1[0], px1 - PJ, 0, FS.vaZ0);
     const ledY = new THREE.MeshStandardMaterial({ color:0xdce33f, emissive:0xa8b020, emissiveIntensity:0, roughness:.4 }); emis.push(ledY); const ledYB = B(ledY); emis.push(ledYB);
     box(root, px0 + PJ, yf + .02, px1 - PJ, yf + .06, hP - .31, hP - .25, ledYB, fr);
+    // (10-12) LED cálido en la U invertida: tira continua en la cara interior de jambas y bajo el dintel, cerca del frente
+    { const lw = new THREE.MeshStandardMaterial({ color:0xfff4dc, emissive:0xffdca8, emissiveIntensity:0, roughness:.4 }); emis.push(lw); const lwB = B(lw); emis.push(lwB);
+      const ya = yf + PS - .07, yb = yf + PS - .03;
+      box(root, px0 + PJ, ya, px0 + PJ + .015, yb, .05, hP - .25, lwB, fr); box(root, px1 - PJ - .015, ya, px1 - PJ, yb, .05, hP - .25, lwB, fr);
+      box(root, px0 + PJ, ya, px1 - PJ, yb, hP - .265, hP - .25, lwB, fr);
+      for (const x of [px0 + PJ + .3, px1 - PJ - .3]){ const q = new THREE.PointLight(0xffe2b0, 0, 4.5, 2); q.position.copy(V(x, yf + PS - .2, P0 + 1.6)); root.add(q); nightL.push([q, 4]); } }
     const pl = new THREE.PointLight(0xe8e65a, 0, 5, 1.8); pl.position.copy(V(FM.ejeX, yf + .45, hP - .5)); root.add(pl); nightL.push([pl, 7]);   // ajuste b: 160 -> 25 (con los bañadores de piso el frente se quemaba)
     tag('fachada', 'pop');
   }
@@ -1003,7 +1028,8 @@ VISOR.modulo = {
   /* ---- pintura: cenefa de franjas en el pretil (N+5.95 a N+6.45) en los 4 lados y logo sobre la puerta del acceso. La fachada baja ya no se pinta:
           las alas del frente norte son ventanales en el plano final. ---- */
   { const cen = B(std('#2F62A0', .7, { polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2 }));
-    const c0 = zRT, c1 = zRT + .5, o = .007, cq = (a, b, k0 = c0, k1 = c1) => quadUV(root, a, b, k0, k1, cen, 0, Math.hypot(b[0] - a[0], b[1] - a[1]) / FM.cenTile), cA0 = zRT + PRE_A - .5, cA1 = zRT + PRE_A;   // el volumen central lleva la cenefa en N+7.20-7.70
+    const c0 = zRT, c1 = zRT + .5, o = .007, ledC = (() => { const m = new THREE.MeshStandardMaterial({ color:0xfff4dc, emissive:0xffdca8, emissiveIntensity:0, roughness:.4 }); emis.push(m); const mb = B(m); emis.push(mb); return mb; })(),
+      cq = (a, b, k0 = c0, k1 = c1) => { quadUV(root, a, b, k0, k1, cen, 0, Math.hypot(b[0] - a[0], b[1] - a[1]) / FM.cenTile); seg(root, a, b, k0 + .015, k0 + .035, .03, ledC, false); seg(root, a, b, k1 - .035, k1 - .015, .03, ledC, false); }, cA0 = zRT + PRE_A - .5, cA1 = zRT + PRE_A;   // el volumen central lleva la cenefa en N+7.20-7.70
     // limpieza: las cintas de la cenefa se prolongan o (7 mm) en cada extremo para sellar las esquinas (antes quedaba una ranura de 7 mm con el pretil a la vista = línea vertical en cada esquina) y ninguna atraviesa a la vecina
     cq([S[2] + o, S[3] + o], [A[2] + o, S[3] + o]); cq([A[0] - o, S[3] + o], [S[0] - o, S[3] + o]);
     cq([A[2] + o, YV0 - o], [A[2] + o, A[3] + o], cA0, cA1); cq([A[2] + o, A[3] + o], [A[0] - o, A[3] + o], cA0, cA1); cq([A[0] - o, A[3] + o], [A[0] - o, YV0 - o], cA0, cA1); cq([A[0] - o, YV0 - o], [A[2] + o, YV0 - o], cA0, cA1);
@@ -1113,7 +1139,8 @@ VISOR.modulo = {
   // abierto en el oriente donde llega el caracol (y 3.80–5.10, como el hueco del barandal de la PA)
   box(roofs, 60.182, -1.379, 73.345, 6.451, zTerB, zTer, [MB.wood, MB.aplanadoExt, MB.aplanado]);
   { const rtt = (a, b) => railG(roofs, a, b, zTer, 1.10);
-    rtt([60.232, 6.401], [73.295, 6.401]); rtt([73.295, 6.401], [73.295, 5.10]); rtt([73.295, 3.80], [73.295, -1.329]); rtt([73.295, -1.329], [60.232, -1.329]); }
+    box(roofs, 60.182, 6.301, 73.345, 6.451, zTer, zTer + 1.07, MB.aplanadoExt); box(roofs, 60.182, 6.281, 73.370, 6.471, zTer + 1.07, zTer + 1.10, MB.conc);   // (10-12) barda baja al norte
+    rtt([73.295, 6.401], [73.295, 5.10]); rtt([73.295, 3.80], [73.295, -1.329]); rtt([73.295, -1.329], [60.232, -1.329]); }
   /* ---- v10b · TERRAZAS SUPERIORES: barra de asador con tarja + techumbre solar opcional (DXF 27-11, planta alta x−94.057, y+97.85 en visor) ---- */
   { const zt = P0 + 2.85, HB = .90;
     // barra de concreto aparente de 0.65 de fondo, h 0.90, pegada al muro de la salida; u = distancia al muro hacia la terraza; segs de sur a norte
@@ -2238,7 +2265,7 @@ function applyAll(){
   cur.roofs.visible = tl || state.roofs; cur.people.visible = state.people && (!tl || TLvida()); cur.labels.visible = state.labels && (!tl || TLfin());
   cur.roofs.children.forEach(o => { if (o.isGroup && !o.userData.stg) o.visible = state.people; });
   CLIP.length = 0; const cc = CORTES.find(c => c.id === state.cut); if (cc && !tl){ cutPlane.constant = cc.z; CLIP.push(cutPlane); }
-  applySun(); syncSolar();
+  applySun(); syncSolar(); syncOjo();
   cutFill.visible = state.cutfill && !tl;
   STG.visible = !tl || T >= terT1();
   document.querySelectorAll('#cutSeg button').forEach(b => { const on = b.dataset.cut === state.cut; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
@@ -2787,7 +2814,9 @@ function perfTick(){ if (!FT) return; const now = performance.now(); if (FT.t){ 
   if (FT.n < 120) return; const avg = FT.acc / FT.n; FT.n = 0; FT.acc = 0; if (exporting || state.tl) return;
   if (avg > 45 && quality !== 'ligera'){ setQuality(quality === 'alta' ? 'media' : 'ligera'); FT.salto = 60; }
   else if (MOVIL && !FT.subio && avg < 19 && quality === 'ligera'){ FT.subio = 1; setQuality('media'); FT.salto = 60; } }
-var solarOn = true;
+var solarOn = true, ojoOn = false;
+function syncOjo(){ for (const k in OPTS){ const r = OPTS[k].root; if (!r) continue; const a = r.getObjectByName('f03_ojo'), b = r.getObjectByName('f03_ranuras');
+  if (a) a.visible = ojoOn && !state.tl; if (b && !state.tl) b.visible = !ojoOn; } const c = $('chkOjo'); if (c) c.checked = ojoOn; }
 function syncSolar(){ for (const k in OPTS){ const g = OPTS[k].roofs.getObjectByName('techumbre_solar'); if (g) g.visible = solarOn !== false && !state.tl; } const c = $('chkSolar'); if (c) c.checked = solarOn !== false; }
 function v10Menu(){
   const st = document.createElement('style'); st.textContent = `#btnTL{display:none!important}
@@ -2804,6 +2833,8 @@ function v10Menu(){
   // interruptor de la techumbre solar de las terrazas (grupo 'techumbre_solar' dentro de roofs, fuera de los lotes estáticos)
   const lbS = document.createElement('label'); lbS.className = 'check'; lbS.innerHTML = '<input type="checkbox" id="chkSolar" checked> Techumbre solar en terrazas';
   $('chkAnim').parentElement.after(lbS); $('chkSolar').addEventListener('change', e => { solarOn = e.target.checked; applyAll(); renderer.shadowMap.needsUpdate = true; });
+  const lbO = document.createElement('label'); lbO.className = 'check'; lbO.innerHTML = '<input type="checkbox" id="chkOjo"> Opción fachada: ventana redonda (pelota de tenis)';
+  lbS.after(lbO); $('chkOjo').addEventListener('change', e => { ojoOn = e.target.checked; applyAll(); renderer.shadowMap.needsUpdate = true; });
   setPanel(false);
 }
 function v10Init(){ try { v10Menu(); } catch (e) { console.warn('menu', e); } try { v10Paisaje(cur); } catch (e) { console.warn('paisaje', e); }
