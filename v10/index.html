@@ -990,7 +990,7 @@ VISOR.modulo = {
   { const warm = new THREE.MeshStandardMaterial({ color:0x3a3126, emissive:0xffb46b, emissiveIntensity:0, roughness:.4, metalness:.3 }); emis.push(warm);
     const tc = document.createElement('canvas'); tc.width = 64; tc.height = 128; { const cx = tc.getContext('2d'), im = cx.createImageData(64, 128);
       for (let j = 0; j < 128; j++) for (let i = 0; i < 64; i++){ const v = 1 - j / 127, u = (i / 63) * 2 - 1, w = .10 + .90 * Math.pow(v, .85);       // v: 0 al pie, 1 arriba; el abanico se abre hacia arriba
-        const bd = Math.min(1, (1 - Math.abs(u)) / .16), a = Math.exp(-Math.pow(u / w, 2) * 2.4) * Math.pow(1 - v, 1.0) * (.25 / (.25 + w * .6) + .35) * bd * bd * (3 - 2 * bd), k = (j * 64 + i) * 4; im.data[k] = 255; im.data[k + 1] = 190; im.data[k + 2] = 118; im.data[k + 3] = Math.min(255, 420 * a); }   /* (10-12) resplandor más intenso */
+        const bd = Math.min(1, (1 - Math.abs(u)) / .16), a = Math.exp(-Math.pow(u / w, 2) * 2.4) * Math.pow(1 - v, 1.0) * (.25 / (.25 + w * .6) + .35) * bd * bd * (3 - 2 * bd), k = (j * 64 + i) * 4; im.data[k] = 255; im.data[k + 1] = 190; im.data[k + 2] = 118; im.data[k + 3] = Math.min(255, 300 * a); }   /* (10-12) resplandor más intenso */
       cx.putImageData(im, 0, 0); }
     const fanM = new THREE.MeshBasicMaterial({ map:canvasTex(tc), transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide, fog:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-4 }), fans = [];
     nightFns.push(n => { fans.forEach(f => f.visible = n > .5); fanM.opacity = n; });
@@ -1000,7 +1000,7 @@ VISOR.modulo = {
       const f = new THREE.Mesh(new THREE.PlaneGeometry(w, h), fanM); f.renderOrder = 7; f.visible = false;
       if (cara === 'n') f.position.copy(V(x, 6.4765 + .014, z + h / 2));   // (10-12) delante del paño de piedra de la Propuesta Mazatlán (y 6.4765), que lo tapaba else if (cara === 'e') { f.position.copy(V(50.04 - .012, y, z + h / 2)); f.rotation.y = Math.PI / 2; } else { f.position.copy(V(55.74 + .012, y, z + h / 2)); f.rotation.y = Math.PI / 2; }
       root.add(f); fans.push(f); };
-    for (const x of BAN_ALA){ const y = 6.551, zg = QUITAR_JARD ? zG(x, y) + .005 : zJard(x) - .11;   /* sin jardineras: empotrados en el piso */ bañador(x, y, zg, 'n', 3.0, 5.6, [x, 6.30], 40); }
+    for (const x of BAN_ALA){ const y = 6.551, zg = QUITAR_JARD ? zG(x, y) + .005 : zJard(x) - .11;   /* sin jardineras: empotrados en el piso */ bañador(x, y, zg, 'n', 3.0, 5.6, [x, 6.30], 24); }
     // (10-12) luz indirecta de la fachada: rebote cálido y suave sobre todo el paño (plano aditivo con gradiente, más fuerte abajo), sin costo de luces reales
     { const gc = document.createElement('canvas'); gc.width = 64; gc.height = 128; const gx = gc.getContext('2d'), gi = gx.createImageData(64, 128);
       for (let j = 0; j < 128; j++) for (let i = 0; i < 64; i++){ const u = i / 63, v = j / 127, bd = Math.min(1, Math.min(u, 1 - u) / .12), a = bd * bd * (3 - 2 * bd) * (.55 + .45 * Math.pow(v, 1.3)), k = (j * 64 + i) * 4;
@@ -1010,7 +1010,7 @@ VISOR.modulo = {
       for (const [xa, xb, y, h] of [[32.429, 45.592, 6.612, 4.0], [45.592, 49.635, 6.612, 6.5], [56.139, 60.182, 6.612, 6.5], [60.182, 73.345, 6.612, 4.0], [49.635, 56.139, C.acceso[3] + .02, 7.8]]){
         const xc = (xa + xb) / 2, z0 = zG(xc, y + .1), hh = h + (P0 - z0), f = new THREE.Mesh(new THREE.PlaneGeometry(xb - xa, hh), glowM);
         f.position.copy(V(xc, y, z0 + hh / 2)); f.renderOrder = 6; f.visible = false; root.add(f); gls.push(f); }
-      nightFns.push(n => { gls.forEach(f => f.visible = n > .02); glowM.opacity = .60 * n; }); }
+      nightFns.push(n => { gls.forEach(f => f.visible = n > .02); glowM.opacity = .32 * n; }); }
     const yf = C.acceso[3], zp = x => zG(x, yf + .3);
     bañador(49.74, yf + .3, zp(49.74), 'e', .6, 3.05, [49.74, yf + .3], 4); bañador(2 * FM.ejeX - 49.74, yf + .3, zp(2 * FM.ejeX - 49.74), 'o', .6, 3.05, [2 * FM.ejeX - 49.74, yf + .3], 4);
     tag('fachada', 'pop');
@@ -1642,8 +1642,8 @@ VISOR.modulo = {
   const poolTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
     g.addColorStop(0, 'rgba(255,214,160,1)'); g.addColorStop(.5, 'rgba(255,205,150,.5)'); g.addColorStop(1, 'rgba(255,200,140,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return canvasTex(c); })();
   const poolIM = new THREE.MeshBasicMaterial({ map:poolTex, transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending, fog:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-4 }), poolsI = [];
-  nightFns.push(n => { poolsI.forEach(m => m.visible = n > .02); poolIM.opacity = .50 * n; });
-  function interior(x, y, z, I, dist, main = false){ const p = new THREE.PointLight(0xffd29a, 0, dist, 2); p.position.copy(V(x, y, z)); if (main) p.userData.prio = 1000; root.add(p); nightL.push([p, I]);
+  nightFns.push(n => { poolsI.forEach(m => m.visible = n > .02); poolIM.opacity = .25 * n; });
+  function interior(x, y, z, I, dist, main = false){ const p = new THREE.PointLight(0xffd29a, 0, dist, 2); p.position.copy(V(x, y, z)); if (main) p.userData.prio = 1000; root.add(p); nightL.push([p, I * .7]);
     const zf = z > NV.piso + 5 ? NV.mezz + .21 : NV.piso + .012, r = Math.min(dist * .34, 3.4), m = new THREE.Mesh(new THREE.PlaneGeometry(2 * r, 2 * r).rotateX(-Math.PI / 2), poolIM);
     m.position.copy(V(x, y, zf)); m.renderOrder = 6; m.visible = false; root.add(m); poolsI.push(m); }
   { const P0 = NV.piso, zMzB = NV.mezz - .2, zRB = NV.salonMuro - .15, zTerB = P0 + 2.75, zGtB = P0 + 2.65, xc = (S[0] + S[2]) / 2;
