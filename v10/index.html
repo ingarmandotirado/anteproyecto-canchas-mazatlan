@@ -400,7 +400,7 @@ VISOR.modulo = {
     return canvasTex(c); };   // (10-12) colores de cancha alternables desde el menú
     const t = pinta('#3f7c58', '#2f62a0');
     const mat = std('#ffffff', .7, { map:t, bumpMap:rep(TEX.acrB, 1), bumpScale:.3, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-4 });
-    mat.userData.cancha = { actual:t, gen:k => k === 'mzt' ? pinta('#CDB48E', '#36679A') : k === 'blanco' ? pinta('#ECEBE6', '#36679A') : pinta('#d3c4a6', '#2c57a3') };   // (10-12) 'blanco': exterior de la cancha blanco, juego azul
+    mat.userData.cancha = { actual:t, gen:k => k === 'mzt' ? pinta('#CDB48E', '#36679A') : k === 'blanco' ? pinta('#D8C6A2', '#36679A') : pinta('#d3c4a6', '#2c57a3') };   // (10-12) 'blanco': exterior de la cancha blanco, juego azul
     surf(root, rect(...bb), [], (px, py) => zf(px, py) + .004, mat, (px, py) => [(px - bb[0]) / (bb[2] - bb[0]), (py - bb[1]) / (bb[3] - bb[1])]);
     // red y postes
     for (const p of G.red.postes) if (inBB(p[0], p[1], bb)) poste(root, p[0], p[1], zf(p[0], p[1]), zf(p[0], p[1]) + 1.07, .04, M.galv);
